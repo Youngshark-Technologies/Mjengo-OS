@@ -20,7 +20,7 @@ No remaining user-action blockers (resolved 2026-11-28, see OPEN-ISSUES-06 recor
 - **MJG-031 (DONE)** — stored push-scoped credential proved operational; remote `main` (`f8e8c4e` = merged PR #414) and `dev` verified as ancestors of local. Correction (MJG-071): only `dev` was fast-forward-pushed — a direct push to `main` is rejected (GH006, PR-protected), so `main` was published via PR #415 (merge `add6d05`); remote history preserved in graph.
 - **MJG-047 (DONE)** — released tree free of token paths (scan 0 hits); push path operational; PAT rotation remains recommended hygiene.
 - **Wave 7 (OPEN-ISSUES-07, PR #416, DONE)** — MJG-069/071/072: hero Get Started CTAs route into REGISTER mode (single-source intent fix via `openAuthIntentHash`); release SOP documented + generalized PR helper (`scripts/github-publish-pr.ts`); pagination (`page`/`pageSize` + `X-Total-Count` + Prev/Next pager UI) on six bounded lists; `docs/FEATURE_INVENTORY.md` authored as the master feature list across the entire chat lineage.
-- **Post-release hygiene (MJG-074, this wave)** — dev history-bridge pushed; remote non-permanent branches pruned (both release heads, legacy `fix/vercel-build-script`, closed dependabot head — each deletion preceded by merge-ancestry verification, open-PR probe = 0); §12 report + worklog brought current.
+- **Post-release hygiene (MJG-074, this wave)** — sandbox-stripped `origin` remote config repaired (daemon interference; stale tracking refs had wrongly suggested an unpushed bridge + 4 remote branches to prune — truth via fetch+prune: remote was already exactly `{main, dev}`); §12 report + worklog brought current through PR #416; PR-state probe helper tracked. Lesson: judge remote state by fetch+API probes, never by stale refs.
 
 ## 2. Issues per Principal Engineer (team column of registry)
 
@@ -90,7 +90,7 @@ Suite coverage (49 cases as of wave 7 — the original 43 plus 6 MJG-072 paginat
 ## 8. Branch cleanup & two-branch confirmation
 
 - Local branches: `git branch -vv` ⇒ **exactly `dev` and `main`**; all temp branches deleted after merge (verified at every wave and again at close-out).
-- Remote branches: the two-permanent-branch invariant is enforced by MJG-074 hygiene — release heads and legacy branches pruned after merge-ancestry verification (`git merge-base --is-ancestor origin/<b> origin/main`); the dependabot head was confirmed closed via the API probe (`scripts/gh-pr-probe.ts`, 0 open PRs) before deletion.
+- Remote branches: verified exactly `{main, dev}` via `git fetch --prune` + API probe (`scripts/gh-pr-probe.ts`, 0 open PRs) — earlier "4 branches to prune" readings came from stale LOCAL tracking refs, not the remote; the used release head is deleted post-merge (MJG-074 hygiene keeps the invariant).
 - `dev ⊇ main` invariant holds: `main` tip = PR #416 merge `aa0b15e` (release OPEN-ISSUES-07); `dev` carries the history-bridge on top; `git diff main dev` ⇒ **empty** (content-identical). The MJG-074 hygiene release repeats the SOP (push dev → release PR → align main → bridge dev), preserving the invariant — verify with `git diff main dev` after every release.
 - Direct-to-`main` development: none — remote `main` accepts only PR merges (GH006 enforced server-side since MJG-071); every release PR's merge message names the wave and its issues.
 
@@ -99,7 +99,7 @@ Suite coverage (49 cases as of wave 7 — the original 43 plus 6 MJG-072 paginat
 | Risk | Severity | Mitigation / owner |
 |---|---|---|
 | GitHub push — DONE (MJG-031; publications PR #415 → PR #416) | — | All releases flow through the MJG-071 PR SOP; branch hygiene per MJG-074 |
-| Remote branch drift (release heads accumulate per release) | Process | MJG-074 hygiene: prune all non-permanent branches post-merge (ancestry-verified, open-PR probe first); target state = exactly `main` + `dev` |
+| Remote branch drift (release heads accumulate per release) | Process | MJG-074 hygiene: delete the used release head post-merge; verify state via `git fetch --prune` + API probe, never stale tracking refs; target state = exactly `main` + `dev` |
 | PAT rotation (MJG-047) | Hygiene only | Push path proven operational; rotation still recommended; released tree free of token paths |
 | CI dormant (billing lock) | Process | Local dual-engine gates remain the enforced barrier; CI workflow ships dormant and activates on enablement |
 | Single-app topology serves UI+API together | Accepted | Split deploy achieved via env-driven proxy (beforeFiles `/api` rewrite to Render backend); both full-app (Render) and split (Vercel→Render) topologies documented + tested in `docs/DEPLOYMENT.md` |
