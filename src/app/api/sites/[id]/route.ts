@@ -7,6 +7,7 @@ import {
   parseBody,
   requireUser,
   findOrgRecord,
+  ApiError,
   optionalDate,
 } from '@/lib/api-helpers'
 import type { SiteDTO, SiteStatus } from '@/lib/types'
@@ -43,6 +44,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const body = await parseBody(req, patchSchema)
 
     const site = await findOrgRecord(db.site, id, user.organizationId, 'Site')
+
+    // MJG-083 — COMPLETED is a terminal site status. The milestone→site
+    // coupling (MJG-076) can advance a site to COMPLETED; a direct PATCH must
+    // not silently reopen a closed site (mirrors the MJG-051 milestone
+    // terminality guard). Other status moves (PLANNING/ACTIVE/ON_HOLD) remain
+    // an OWNER/SUPERVISOR decision.
+    if (site.status === 'COMPLETED' && body.status !== undefined && body.status !== 'COMPLETED') {
+      throw new ApiError(422, 'Site is COMPLETED and cannot be reopened — status is terminal')
+    }
 
     const data: { status?: string; name?: string; location?: string; targetEndDate?: Date | null } = {}
     if (body.status !== undefined) data.status = body.status
