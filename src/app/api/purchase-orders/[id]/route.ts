@@ -78,6 +78,25 @@ function toPurchaseOrderDetailDTO(po: PurchaseOrderDetailRelations): PurchaseOrd
   }
 }
 
+// MJG-077 — INTERIM least-privilege read scope (pending product sign-off):
+// The detail endpoint returns the same DTO shape as the list, so it would
+// otherwise re-expose the financials stripped from GET /api/purchase-orders
+// for WORKER. Same projection applied here: `total` and items[].unitCost are
+// removed, items are projected to material name + quantity only. Shipments /
+// acknowledgment context carry no money and stay. OWNER/SUPERVISOR unchanged.
+type Mjg077WorkerPoItem = { materialName: string; quantity: number }
+type Mjg077WorkerPoDetailDTO = Omit<PurchaseOrderDetailDTO, 'total' | 'items'> & {
+  items: Mjg077WorkerPoItem[]
+}
+
+function mjg077StripPoFinancials(po: PurchaseOrderDetailDTO): Mjg077WorkerPoDetailDTO {
+  const { total: _mjg077Total, items, ...rest } = po
+  return {
+    ...rest,
+    items: items.map((item) => ({ materialName: item.materialName, quantity: item.quantity })),
+  }
+}
+
 // ─── Validation ───────────────────────────────────────────────────────────────
 
 const patchPOSchema = z.object({
@@ -129,6 +148,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       where: { id: po.id },
       include: poDetailInclude,
     })
-    return ok(toPurchaseOrderDetailDTO(full))
+    const dto = toPurchaseOrderDetailDTO(full)
+    // MJG-077 — INTERIM least-privilege read scope (pending product sign-off).
+    return ok(user.role === 'WORKER' ? mjg077StripPoFinancials(dto) : dto)
   })
 }

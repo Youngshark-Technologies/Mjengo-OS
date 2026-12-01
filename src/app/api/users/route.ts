@@ -5,6 +5,29 @@ import { handle, ok, parseBody, requireUser, ApiError } from '@/lib/api-helpers'
 import { ROLE_VALUES } from '@/lib/types'
 import type { Role } from '@/lib/types'
 
+// MJG-077 — INTERIM least-privilege read scope (pending product sign-off):
+// WORKER members receive the directory projected to identity only ({ id, name }
+// per user — no email, no role, no timestamps); OWNER/SUPERVISOR keep the full
+// OrgMemberDTO shape. Envelope shape ({ data }) is unchanged for every role.
+type Mjg077MemberRow = {
+  id: string
+  name: string
+  email: string
+  role: string // Prisma's scalar select type; narrowed to Role inside the mapper
+  createdAt: Date
+}
+type Mjg077WorkerDirectoryEntry = { id: string; name: string }
+
+function mjg077ToFullMemberDTO(m: Mjg077MemberRow) {
+  return {
+    id: m.id,
+    name: m.name,
+    email: m.email,
+    role: m.role as Role,
+    createdAt: m.createdAt.toISOString(),
+  }
+}
+
 // GET /api/users — org member directory (any member).
 export async function GET() {
   return handle(async () => {
@@ -14,15 +37,11 @@ export async function GET() {
       orderBy: [{ role: 'asc' }, { name: 'asc' }],
       select: { id: true, name: true, email: true, role: true, createdAt: true },
     })
-    return ok(
-      members.map((m) => ({
-        id: m.id,
-        name: m.name,
-        email: m.email,
-        role: m.role as Role,
-        createdAt: m.createdAt.toISOString(),
-      })),
-    )
+    // MJG-077 — INTERIM least-privilege read scope (pending product sign-off).
+    if (user.role === 'WORKER') {
+      return ok(members.map((m): Mjg077WorkerDirectoryEntry => ({ id: m.id, name: m.name })))
+    }
+    return ok(members.map(mjg077ToFullMemberDTO))
   })
 }
 

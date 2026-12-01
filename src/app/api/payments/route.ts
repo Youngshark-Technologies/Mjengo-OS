@@ -72,7 +72,11 @@ const createSchema = z.object({
 // tiebreaker keeps slices deterministic when createdAt ties (same ms).
 export async function GET(req: Request) {
   return handle(async () => {
-    const user = await requireUser()
+    // MJG-077 — INTERIM least-privilege read scope (pending product sign-off):
+    // the ledger exposes payment amounts and references, so reads are gated to
+    // OWNER/SUPERVISOR in CONSTRUCTOR orgs — WORKER receives 403. Same gate
+    // shape as the POST handler below. OWNER/SUPERVISOR payloads unchanged.
+    const user = await requireUser(['OWNER', 'SUPERVISOR'], { orgType: ['CONSTRUCTOR'] })
     const { siteId, status, page, pageSize } = parseQuery(req, querySchema)
 
     const where: Prisma.PaymentWhereInput = {
