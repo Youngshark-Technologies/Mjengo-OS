@@ -9,6 +9,7 @@ import {
   type PurchaseOrderDetailDTO,
   type PurchaseOrderDTO,
   type ShipmentDTO,
+  type ShipmentItemLineDTO,
 } from '@/lib/types'
 
 // ─── DTO mapping ──────────────────────────────────────────────────────────────
@@ -66,8 +67,37 @@ function toShipmentDTO(shipment: PurchaseOrderDetailRelations['shipments'][numbe
     shippedAt: shipment.shippedAt ? shipment.shippedAt.toISOString() : null,
     estimatedArrival: shipment.estimatedArrival ? shipment.estimatedArrival.toISOString() : null,
     notes: shipment.notes,
+    // MJG-080 — surface the partner's per-line delivered quantities when logged.
+    items: toShipmentItemLines(shipment.items),
     createdAt: shipment.createdAt.toISOString(),
   }
+}
+
+// MJG-080 — defensively normalize the Shipment.items JSON column (null for
+// legacy MJG-036 rows / malformed payloads → surfaced as null, mirroring the
+// partner shipments route).
+function toShipmentItemLines(items: Prisma.JsonValue | null): ShipmentItemLineDTO[] | null {
+  if (!Array.isArray(items)) return null
+  const lines: ShipmentItemLineDTO[] = []
+  for (const raw of items) {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const line = raw as Record<string, unknown>
+    if (
+      typeof line.materialId !== 'string' ||
+      typeof line.materialName !== 'string' ||
+      typeof line.quantityOrdered !== 'number' ||
+      typeof line.quantityDelivered !== 'number'
+    ) {
+      return null
+    }
+    lines.push({
+      materialId: line.materialId,
+      materialName: line.materialName,
+      quantityOrdered: line.quantityOrdered,
+      quantityDelivered: line.quantityDelivered,
+    })
+  }
+  return lines
 }
 
 function toPurchaseOrderDetailDTO(po: PurchaseOrderDetailRelations): PurchaseOrderDetailDTO {
@@ -75,6 +105,25 @@ function toPurchaseOrderDetailDTO(po: PurchaseOrderDetailRelations): PurchaseOrd
     ...toPurchaseOrderDTO(po),
     acknowledgedByOrganizationName: po.acknowledgedByOrganization?.name ?? null,
     shipments: po.shipments.map(toShipmentDTO),
+  }
+}
+
+// MJG-077 — INTERIM least-privilege read scope (pending product sign-off):
+// The detail endpoint returns the same DTO shape as the list, so it would
+// otherwise re-expose the financials stripped from GET /api/purchase-orders
+// for WORKER. Same projection applied here: `total` and items[].unitCost are
+// removed, items are projected to material name + quantity only. Shipments /
+// acknowledgment context carry no money and stay. OWNER/SUPERVISOR unchanged.
+type Mjg077WorkerPoItem = { materialName: string; quantity: number }
+type Mjg077WorkerPoDetailDTO = Omit<PurchaseOrderDetailDTO, 'total' | 'items'> & {
+  items: Mjg077WorkerPoItem[]
+}
+
+function mjg077StripPoFinancials(po: PurchaseOrderDetailDTO): Mjg077WorkerPoDetailDTO {
+  const { total: _mjg077Total, items, ...rest } = po
+  return {
+    ...rest,
+    items: items.map((item) => ({ materialName: item.materialName, quantity: item.quantity })),
   }
 }
 
@@ -129,6 +178,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       where: { id: po.id },
       include: poDetailInclude,
     })
-    return ok(toPurchaseOrderDetailDTO(full))
+    const dto = toPurchaseOrderDetailDTO(full)
+    // MJG-077 — INTERIM least-privilege read scope (pending product sign-off).
+    return ok(user.role === 'WORKER' ? mjg077StripPoFinancials(dto) : dto)
   })
 }

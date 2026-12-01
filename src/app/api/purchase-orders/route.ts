@@ -50,6 +50,25 @@ function toPurchaseOrderDTO(po: PurchaseOrderWithRelations): PurchaseOrderDTO {
   }
 }
 
+// MJG-077 — INTERIM least-privilege read scope (pending product sign-off):
+// POs stay operationally visible to WORKER (deliveries reference them), but
+// money never leaves the server: the row `total` and items[].unitCost are
+// stripped and items are projected to material name + quantity only.
+// OWNER/SUPERVISOR keep the full PurchaseOrderDTO; the { data } envelope and
+// pagination behavior (X-Total-Count, slice math) are unchanged for all roles.
+type Mjg077WorkerPoItem = { materialName: string; quantity: number }
+type Mjg077WorkerPurchaseOrderDTO = Omit<PurchaseOrderDTO, 'total' | 'items'> & {
+  items: Mjg077WorkerPoItem[]
+}
+
+function mjg077StripPoFinancials(po: PurchaseOrderDTO): Mjg077WorkerPurchaseOrderDTO {
+  const { total: _mjg077Total, items, ...rest } = po
+  return {
+    ...rest,
+    items: items.map((item) => ({ materialName: item.materialName, quantity: item.quantity })),
+  }
+}
+
 // ─── Validation ───────────────────────────────────────────────────────────────
 
 const listQuerySchema = z.object({
@@ -104,7 +123,11 @@ export async function GET(req: Request) {
       paged ? db.purchaseOrder.count({ where }) : Promise.resolve(0),
     ])
 
-    const rows = purchaseOrders.map(toPurchaseOrderDTO)
+    const rows = purchaseOrders.map((po) => {
+      const dto = toPurchaseOrderDTO(po)
+      // MJG-077 — INTERIM least-privilege read scope (pending product sign-off).
+      return user.role === 'WORKER' ? mjg077StripPoFinancials(dto) : dto
+    })
     if (!paged) return ok(rows)
     return NextResponse.json(
       { data: rows },

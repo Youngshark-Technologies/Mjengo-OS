@@ -255,6 +255,8 @@ model Shipment {
   shippedAt        DateTime?
   estimatedArrival DateTime?
   notes            String?
+  // MJG-080 — optional per-line delivered quantities [{ materialId, materialName, quantityOrdered, quantityDelivered }]
+  items            Json?
   createdAt        DateTime @default(now())
 
   @@index([purchaseOrderId])

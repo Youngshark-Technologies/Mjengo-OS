@@ -31,6 +31,7 @@ import {
   type SupplierDTO,
 } from '@/lib/types'
 import { useToast } from '@/hooks/use-toast'
+import { NO_SUPPLIER_LABEL } from '@/components/views/labels'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -253,7 +254,7 @@ export function DeliveriesView({ user }: { user: SessionUser }) {
       ) : (
         <>
           <p className="text-sm text-stone-500">
-            {deliveryList.length} delivery{deliveryList.length === 1 ? '' : 's'}
+            {deliveryList.length} {deliveryList.length === 1 ? 'delivery' : 'deliveries'}
             {pendingCount > 0 && (
               <span className="text-amber-800">
                 {' '}
@@ -280,7 +281,7 @@ export function DeliveriesView({ user }: { user: SessionUser }) {
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-600">
                   <span className="inline-flex items-center gap-1.5">
                     <Truck className="size-4 text-stone-400" />
-                    {d.supplierName ?? 'No supplier recorded'}
+                    {d.supplierName ?? NO_SUPPLIER_LABEL}
                   </span>
                   {d.purchaseOrderId && (
                     <span className="inline-flex items-center gap-1.5 font-mono text-xs text-stone-500">

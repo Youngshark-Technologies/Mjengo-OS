@@ -261,7 +261,10 @@ export function InventoryView() {
       {/* Site selector + record movement */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="w-full sm:w-64">
-          <Select value={siteId || undefined} onValueChange={changeSite}>
+          {/* MJG-082 — value stays a defined string ('' before sites load) so the
+              Radix Select never flips between uncontrolled and controlled.
+              Radix treats '' the same as no selection (placeholder shows). */}
+          <Select value={siteId} onValueChange={changeSite}>
             <SelectTrigger className="h-11 w-full" aria-label="Select site">
               <SelectValue
                 placeholder={sitesQ.isLoading ? 'Loading sites…' : 'Select a site'}
@@ -536,7 +539,7 @@ export function InventoryView() {
             <div className="grid gap-2">
               <Label htmlFor="movement-material">Material *</Label>
               <Select
-                value={form.materialId || undefined}
+                value={form.materialId}
                 onValueChange={(v) => setForm((f) => ({ ...f, materialId: v }))}
               >
                 <SelectTrigger id="movement-material" className="h-11 w-full">

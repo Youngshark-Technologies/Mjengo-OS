@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client'
+import { z } from 'zod'
+import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { handle, ok, ApiError, requireUser } from '@/lib/api-helpers'
+import { handle, ok, ApiError, parseQuery, requireUser } from '@/lib/api-helpers'
 import type { MaterialUnit, POStatus, PartnerPurchaseOrderDTO } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
@@ -48,12 +50,30 @@ function toPartnerPODTO(po: PurchaseOrderWithRelations): PartnerPurchaseOrderDTO
   }
 }
 
-export async function GET() {
+// MJG-072 parity (MJG-081) — optional page/pageSize pagination, exactly like
+// the constructor list endpoints (see src/app/api/payments/route.ts):
+// page >= 1, pageSize 1..100 (default 25); without page params the legacy
+// behavior (single array, take: 500, no X-Total-Count header) is unchanged.
+// Garbage values (page=0, pageSize=abc, …) fail parseQuery with a 400 whose
+// message names the offending parameter.
+const querySchema = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
+})
+
+// GET /api/partner/purchase-orders?[&page=&pageSize=] — newest first. With
+// page, the response carries an org-filtered X-Total-Count (total across ALL
+// linked suppliers of this partner org) and returns that slice
+// (skip=(page-1)*pageSize, take=pageSize); the id tiebreaker keeps slices
+// deterministic when orderDate ties (same ms).
+export async function GET(req: Request) {
   return handle(async () => {
     const user = await requireUser()
     if (user.organizationType !== 'SUPPLIER') {
       throw new ApiError(403, 'The partner portal is available to supplier organizations')
     }
+
+    const { page, pageSize } = parseQuery(req, querySchema)
 
     // Supplier records across ALL constructor orgs that point at this partner org.
     const linkedSupplierIds = await db.supplier.findMany({
@@ -61,17 +81,30 @@ export async function GET() {
       select: { id: true },
     })
 
-    if (linkedSupplierIds.length === 0) return ok([])
+    const where: Prisma.PurchaseOrderWhereInput = {
+      supplierId: { in: linkedSupplierIds.map(s => s.id) },
+      status: { not: 'DRAFT' },
+    }
+    // pageSize only applies when page is present; no params → legacy take: 500.
+    const paged = page !== undefined
+    const take = paged ? (pageSize ?? 25) : 500
 
-    const pos = await db.purchaseOrder.findMany({
-      where: {
-        supplierId: { in: linkedSupplierIds.map(s => s.id) },
-        status: { not: 'DRAFT' },
-      },
-      orderBy: { orderDate: 'desc' },
-      include: poInclude,
-    })
+    const [pos, total] = await Promise.all([
+      db.purchaseOrder.findMany({
+        where,
+        orderBy: [{ orderDate: 'desc' }, { id: 'desc' }],
+        include: poInclude,
+        skip: paged ? (page - 1) * take : undefined,
+        take,
+      }),
+      paged ? db.purchaseOrder.count({ where }) : Promise.resolve(0),
+    ])
 
-    return ok(pos.map(toPartnerPODTO))
+    const rows = pos.map(toPartnerPODTO)
+    if (!paged) return ok(rows)
+    return NextResponse.json(
+      { data: rows },
+      { headers: { 'X-Total-Count': String(total) } },
+    )
   })
 }

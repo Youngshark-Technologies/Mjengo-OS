@@ -88,7 +88,10 @@ export async function GET(req: Request) {
 // POST /api/assignments — assign an org worker to an org site.
 export async function POST(req: Request) {
   return handle(async () => {
-    const user = await requireUser(undefined, { orgType: ['CONSTRUCTOR'] })
+    // MJG-076 — crew-write rule: creating assignments is OWNER/SUPERVISOR-only,
+    // matching the PATCH /api/assignments/[id] gate (MJG-044) so the role that
+    // creates a posting can also transition it.
+    const user = await requireUser(['OWNER', 'SUPERVISOR'], { orgType: ['CONSTRUCTOR'] })
     const body = await parseBody(req, createSchema)
 
     await findOrgRecord(db.worker, body.workerId, user.organizationId, 'Worker')

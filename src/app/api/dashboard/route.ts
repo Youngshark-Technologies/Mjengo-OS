@@ -35,6 +35,34 @@ function money(amount: number): string {
   return `KES ${amount.toLocaleString('en-KE', { maximumFractionDigits: 0 })}`
 }
 
+// MJG-077 — INTERIM least-privilege read scope (pending product sign-off):
+// WORKER dashboards omit every money-derived field. The monetary aggregates
+// stripped from `metrics` are:
+//   - stockValue  (Σ stockLevel.quantity × material.unitCost)
+//   - monthlySpend (Σ payment.amount, APPROVED/PAID, month-to-date)
+// and the PAYMENT entries are dropped from the recent-activity feed, because
+// their titles embed the amount (e.g. "KES 84,000 material payment"). Every
+// other key is operational (counts/progress) and stays. OWNER/SUPERVISOR
+// payloads are untouched; the { data } envelope is identical for all roles.
+type Mjg077WorkerDashboardData = Omit<DashboardData, 'metrics' | 'recent'> & {
+  metrics: Omit<DashboardData['metrics'], 'stockValue' | 'monthlySpend'>
+  recent: DashboardData['recent']
+}
+
+function mjg077ToWorkerDashboard(
+  metrics: DashboardData['metrics'],
+  sites: DashboardData['sites'],
+  recent: DashboardData['recent'],
+): Mjg077WorkerDashboardData {
+  const { stockValue: _mjg077StockValue, monthlySpend: _mjg077MonthlySpend, ...workerMetrics } =
+    metrics
+  return {
+    metrics: workerMetrics,
+    sites,
+    recent: recent.filter((entry) => entry.kind !== 'PAYMENT'),
+  }
+}
+
 export async function GET() {
   return handle(async () => {
     const user = await requireUser()
@@ -195,7 +223,7 @@ export async function GET() {
       recent.push({
         id: d.id,
         kind: 'DELIVERY',
-        title: `Delivery from ${d.supplier?.name ?? 'unknown supplier'}`,
+        title: `Delivery from ${d.supplier?.name ?? 'No supplier recorded'}`,
         meta: `${d.site.name} · ${DELIVERY_LABEL[d.status] ?? d.status.toLowerCase()}`,
         at: d.deliveredAt.toISOString(),
       })
@@ -235,6 +263,12 @@ export async function GET() {
     const recentFeed = recent.slice(0, 8)
 
     const data: DashboardData = { metrics, sites: siteCards, recent: recentFeed }
+    // MJG-077 — INTERIM least-privilege read scope (pending product sign-off):
+    // WORKER gets the money-free projection defined above; OWNER/SUPERVISOR
+    // receive the unchanged DashboardData payload.
+    if (user.role === 'WORKER') {
+      return ok(mjg077ToWorkerDashboard(metrics, siteCards, recentFeed))
+    }
     return ok(data)
   })
 }

@@ -41,7 +41,8 @@ export async function GET() {
 // POST /api/materials — create a material (name unique within org → 409).
 export async function POST(req: Request) {
   return handle(async () => {
-    const user = await requireUser(undefined, { orgType: ['CONSTRUCTOR'] })
+    // MJG-075 — least-privilege write gate (OWNER/SUPERVISOR)
+    const user = await requireUser(['OWNER', 'SUPERVISOR'], { orgType: ['CONSTRUCTOR'] })
     const body = await parseBody(req, createSchema)
 
     const duplicate = await db.material.findFirst({
