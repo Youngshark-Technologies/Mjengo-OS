@@ -37,7 +37,8 @@ const patchSchema = z.object({
 // PATCH /api/sites/[id] — update an org-owned site (partial).
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   return handle(async () => {
-    const user = await requireUser(undefined, { orgType: ['CONSTRUCTOR'] })
+    // MJG-075 — least-privilege write gate (OWNER/SUPERVISOR)
+    const user = await requireUser(['OWNER', 'SUPERVISOR'], { orgType: ['CONSTRUCTOR'] })
     const { id } = await params
     const body = await parseBody(req, patchSchema)
 

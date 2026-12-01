@@ -46,10 +46,11 @@ export async function GET(req: Request) {
   })
 }
 
-// POST /api/sites — create a site (any role).
+// POST /api/sites — create a site (OWNER/SUPERVISOR only).
 export async function POST(req: Request) {
   return handle(async () => {
-    const user = await requireUser(undefined, { orgType: ['CONSTRUCTOR'] })
+    // MJG-075 — least-privilege write gate (OWNER/SUPERVISOR)
+    const user = await requireUser(['OWNER', 'SUPERVISOR'], { orgType: ['CONSTRUCTOR'] })
     const body = await parseBody(req, createSchema)
 
     const site = await db.site.create({
