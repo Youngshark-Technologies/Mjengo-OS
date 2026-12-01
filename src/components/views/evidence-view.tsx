@@ -48,7 +48,6 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 const UNSET = '__unset__'
 
@@ -447,50 +446,35 @@ function EvidenceCard({
         </a>
       )}
 
+      {/* MJG-078 — segregation of duties: a reporter never gets a
+          self-verification affordance (the API 403s by design), so on own
+          REPORTED rows the Verify/Reject buttons are hidden entirely and the
+          row explains the rule instead. Other supervisors keep the actions. */}
       {canDecide && item.status === 'REPORTED' && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
-          {mine ? (
-            <>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="inline-flex">
-                    <Button className="h-11 bg-emerald-600 text-white" disabled>
-                      <ShieldCheck /> Verify
-                    </Button>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent className="bg-stone-950 text-white">
-                  You reported this — another supervisor must verify it
-                </TooltipContent>
-              </Tooltip>
-              <Button
-                variant="outline"
-                className="h-11 border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
-                disabled
-              >
-                <XCircle /> Reject
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                className="h-11 bg-emerald-600 text-white hover:bg-emerald-700"
-                disabled={busy}
-                onClick={() => onDecide('VERIFIED')}
-              >
-                {busy ? <Loader2 className="animate-spin" aria-hidden /> : <ShieldCheck />} Verify
-              </Button>
-              <Button
-                variant="outline"
-                className="h-11 border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
-                disabled={busy}
-                onClick={() => onDecide('REJECTED')}
-              >
-                <XCircle /> Reject
-              </Button>
-            </>
-          )}
-        </div>
+        mine ? (
+          <div className="flex items-start gap-2 border-t border-stone-100 pt-3 text-xs text-stone-500">
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-stone-400" aria-hidden />
+            <p>You reported this — another supervisor must verify it.</p>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
+            <Button
+              className="h-11 bg-emerald-600 text-white hover:bg-emerald-700"
+              disabled={busy}
+              onClick={() => onDecide('VERIFIED')}
+            >
+              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <ShieldCheck />} Verify
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11 border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
+              disabled={busy}
+              onClick={() => onDecide('REJECTED')}
+            >
+              <XCircle /> Reject
+            </Button>
+          </div>
+        )
       )}
     </Card>
   )
