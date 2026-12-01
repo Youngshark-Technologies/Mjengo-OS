@@ -195,7 +195,7 @@ export async function GET() {
       recent.push({
         id: d.id,
         kind: 'DELIVERY',
-        title: `Delivery from ${d.supplier?.name ?? 'unknown supplier'}`,
+        title: `Delivery from ${d.supplier?.name ?? 'No supplier recorded'}`,
         meta: `${d.site.name} · ${DELIVERY_LABEL[d.status] ?? d.status.toLowerCase()}`,
         at: d.deliveredAt.toISOString(),
       })
