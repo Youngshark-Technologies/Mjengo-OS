@@ -283,7 +283,8 @@ describe('MJG-079 — partner delivery-task DTO (items + site location + paginat
     expect(own.status).toBe(200)
     const rows = own.body.data as Array<{ id: string }>
     expect(rows).toHaveLength(1)
-    expect(rows[0].id).toBe(S.task3Id)
+    const task3Id = S.task3Id as string // seed guarantees assignment
+    expect(rows[0]?.id).toBe(task3Id)
     expect(own.headers.get('x-total-count')).toBe('1') // its own total, not org-1's
 
     const org1Ids = new Set([S.task1Id, S.task2Id])
@@ -294,6 +295,6 @@ describe('MJG-079 — partner delivery-task DTO (items + site location + paginat
     // No-param list agrees with the paged view.
     const ownAll = await call('/api/partner/delivery-tasks', { session: 'logistics2' })
     expect(ownAll.status).toBe(200)
-    expect((data(ownAll) as Array<{ id: string }>).map((r) => r.id)).toEqual([S.task3Id])
+    expect((data(ownAll) as Array<{ id: string }>).map((r) => r.id)).toEqual([task3Id])
   })
 })

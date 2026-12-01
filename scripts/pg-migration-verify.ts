@@ -58,7 +58,10 @@ async function main(): Promise<void> {
 
   // 4 — boot the production standalone server against the migrated PG database
   console.log(`[pg-verify] 4/6 booting production server on :${API_PORT} (DATABASE_URL → postgres)`)
-  const server = spawn('bun', ['.next/standalone/server.js'], {
+  // MJG-083 wave — honor MJENGO_STANDALONE_SERVER_JS (the runner detects the
+  // Next 16 worktree-nested standalone layout); default keeps legacy path.
+  const serverJs = process.env.MJENGO_STANDALONE_SERVER_JS ?? '.next/standalone/server.js'
+  const server = spawn('bun', [serverJs], {
     env: { ...process.env, PORT: String(API_PORT), HOSTNAME: '127.0.0.1', NODE_ENV: 'production', DATABASE_URL: PG_URL },
     stdio: ['ignore', 'inherit', 'inherit'],
   })

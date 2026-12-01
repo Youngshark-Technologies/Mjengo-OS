@@ -3,7 +3,7 @@
 # prisma migrate deploy (versioned migrations) → full API suite against PG.
 # Usage: bun run test:api:pg
 set -euo pipefail
-cd /home/z/my-project
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" && cd "$REPO_ROOT"
 
 cleanup_pg() {
   pkill -f 'db/pg-test-data' 2>/dev/null || true
@@ -37,7 +37,25 @@ echo "[api-tests-pg] 2/5 prisma generate (postgres client, pre-build)"
 bunx prisma generate --schema prisma/schema.postgres.prisma
 
 echo "[api-tests-pg] 3/5 production build (standalone)"
-bun run build
+# `next build` directly + runner-owned static/public copy (MJG-083 wave):
+# Next 16 nests the standalone app under .next/standalone/<project-relative-path>/
+# in worktree checkouts, which breaks the package.json build script's copy
+# assumptions. pg-migration-verify.ts boots the same detected server.js path.
+bunx next build
+PG_SERVER_JS="$REPO_ROOT/.next/standalone/server.js"
+if [ ! -f "$PG_SERVER_JS" ]; then
+  PG_SERVER_JS="$(find "$REPO_ROOT/.next/standalone" -maxdepth 3 -name server.js -type f 2>/dev/null | head -1 || true)"
+fi
+if [ -z "$PG_SERVER_JS" ] || [ ! -f "$PG_SERVER_JS" ]; then
+  echo "[api-tests-pg] standalone server.js not found after build"
+  exit 1
+fi
+PG_APP_DIR="$(dirname "$PG_SERVER_JS")"
+rm -rf "$PG_APP_DIR/.next/static"
+cp -r "$REPO_ROOT/.next/static" "$PG_APP_DIR/.next/static"
+rm -rf "$PG_APP_DIR/public"
+cp -r "$REPO_ROOT/public" "$PG_APP_DIR/public"
+export MJENGO_STANDALONE_SERVER_JS="$PG_SERVER_JS"
 
 echo "[api-tests-pg] 4/5 embedded Postgres: initialise → migrate deploy → 30-case suite"
 bun scripts/pg-migration-verify.ts
