@@ -26,7 +26,8 @@ const patchSchema = z.object({
 // PATCH /api/milestones/[id] — update milestone status.
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   return handle(async () => {
-    const user = await requireUser(undefined, { orgType: ['CONSTRUCTOR'] })
+    // MJG-076 — milestone writes are OWNER/SUPERVISOR-only; reads stay any-role.
+    const user = await requireUser(['OWNER', 'SUPERVISOR'], { orgType: ['CONSTRUCTOR'] })
     const { id } = await params
     const body = await parseBody(req, patchSchema)
 
@@ -37,10 +38,42 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       throw new ApiError(422, 'Completed milestones are terminal and cannot be reopened')
     }
 
-    const updated = await db.milestone.update({
-      where: { id: milestone.id },
-      data: { status: body.status },
-      include: { site: { select: { name: true } } },
+    const updated = await db.$transaction(async tx => {
+      const row = await tx.milestone.update({
+        where: { id: milestone.id },
+        data: { status: body.status },
+        include: { site: { select: { name: true } } },
+      })
+
+      // MJG-076 — milestone→site status coupling (minimal semantics):
+      //   1. While the site is PLANNING, a milestone moving to IN_PROGRESS or
+      //      COMPLETED means work has started → site.status advances to ACTIVE.
+      //   2. When ALL milestones of the site are COMPLETED → site.status = COMPLETED.
+      //   3. Never downgrade: only PLANNING→ACTIVE→COMPLETED advances are applied;
+      //      a COMPLETED (or ON_HOLD) site is never moved back, and PLANNING is
+      //      never restored. Site status stays fully writable via PATCH
+      //      /api/sites/[id] — this only fires on milestone transitions.
+      const site = await tx.site.findUnique({
+        where: { id: row.siteId },
+        select: { id: true, status: true },
+      })
+      if (site && site.status !== 'COMPLETED') {
+        let nextSiteStatus: string | null = null
+        if (site.status === 'PLANNING' && (body.status === 'IN_PROGRESS' || body.status === 'COMPLETED')) {
+          nextSiteStatus = 'ACTIVE'
+        }
+        if (body.status === 'COMPLETED') {
+          const remaining = await tx.milestone.count({
+            where: { siteId: row.siteId, status: { not: 'COMPLETED' } },
+          })
+          if (remaining === 0) nextSiteStatus = 'COMPLETED'
+        }
+        if (nextSiteStatus && nextSiteStatus !== site.status) {
+          await tx.site.update({ where: { id: site.id }, data: { status: nextSiteStatus } })
+        }
+      }
+
+      return row
     })
 
     return ok(toMilestoneDTO(updated))
