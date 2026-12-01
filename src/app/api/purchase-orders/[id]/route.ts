@@ -9,6 +9,7 @@ import {
   type PurchaseOrderDetailDTO,
   type PurchaseOrderDTO,
   type ShipmentDTO,
+  type ShipmentItemLineDTO,
 } from '@/lib/types'
 
 // ─── DTO mapping ──────────────────────────────────────────────────────────────
@@ -66,8 +67,37 @@ function toShipmentDTO(shipment: PurchaseOrderDetailRelations['shipments'][numbe
     shippedAt: shipment.shippedAt ? shipment.shippedAt.toISOString() : null,
     estimatedArrival: shipment.estimatedArrival ? shipment.estimatedArrival.toISOString() : null,
     notes: shipment.notes,
+    // MJG-080 — surface the partner's per-line delivered quantities when logged.
+    items: toShipmentItemLines(shipment.items),
     createdAt: shipment.createdAt.toISOString(),
   }
+}
+
+// MJG-080 — defensively normalize the Shipment.items JSON column (null for
+// legacy MJG-036 rows / malformed payloads → surfaced as null, mirroring the
+// partner shipments route).
+function toShipmentItemLines(items: Prisma.JsonValue | null): ShipmentItemLineDTO[] | null {
+  if (!Array.isArray(items)) return null
+  const lines: ShipmentItemLineDTO[] = []
+  for (const raw of items) {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const line = raw as Record<string, unknown>
+    if (
+      typeof line.materialId !== 'string' ||
+      typeof line.materialName !== 'string' ||
+      typeof line.quantityOrdered !== 'number' ||
+      typeof line.quantityDelivered !== 'number'
+    ) {
+      return null
+    }
+    lines.push({
+      materialId: line.materialId,
+      materialName: line.materialName,
+      quantityOrdered: line.quantityOrdered,
+      quantityDelivered: line.quantityDelivered,
+    })
+  }
+  return lines
 }
 
 function toPurchaseOrderDetailDTO(po: PurchaseOrderDetailRelations): PurchaseOrderDetailDTO {

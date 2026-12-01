@@ -130,6 +130,17 @@ export interface PartnerPurchaseOrderDTO extends PurchaseOrderDTO {
   organizationName: string
 }
 
+// MJG-080 — one per-line delivered-quantity line stored on Shipment.items,
+// enriched with the ordered quantity + material name for display. A type alias
+// (not an interface) so the array stays assignable to Prisma's InputJsonValue
+// when persisted into the JSON column.
+export type ShipmentItemLineDTO = {
+  materialId: string
+  materialName: string
+  quantityOrdered: number
+  quantityDelivered: number
+}
+
 // MJG-036 — shipment log entry recorded by the supplier partner org.
 export interface ShipmentDTO {
   id: string
@@ -140,6 +151,9 @@ export interface ShipmentDTO {
   shippedAt: string | null
   estimatedArrival: string | null
   notes: string | null
+  // MJG-080 — optional per-line delivered quantities (null when the log entry
+  // carries no items[], i.e. legacy MJG-036 shipments).
+  items: ShipmentItemLineDTO[] | null
   createdAt: string
 }
 
