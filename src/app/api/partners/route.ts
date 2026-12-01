@@ -17,12 +17,17 @@ const querySchema = z.object({
 
 export async function GET(req: Request) {
   return handle(async () => {
-    await requireUser(['OWNER', 'SUPERVISOR'])
+    const user = await requireUser(['OWNER', 'SUPERVISOR'])
 
     const query = parseQuery(req, querySchema)
 
+    // MJG-081 — never list the caller's own organization to itself: this
+    // endpoint is for DISCOVERING partner orgs to link against, and the
+    // caller has no reason to link to itself (requireUser is not orgType
+    // gated, so e.g. a SUPPLIER browsing type=SUPPLIER would otherwise see
+    // its own row).
     const partners = await db.organization.findMany({
-      where: { type: query.type },
+      where: { type: query.type, id: { not: user.organizationId } },
       orderBy: { name: 'asc' },
       select: { id: true, name: true, type: true },
     })
