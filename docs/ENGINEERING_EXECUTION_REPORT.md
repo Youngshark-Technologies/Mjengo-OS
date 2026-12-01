@@ -1,7 +1,7 @@
 # MjengoOS — Engineering Execution Final Report (Mandate §12)
 
 **Mandate:** "Engineering Execution Mandate: Resolve All Pending Issues, Validate End-to-End Functionality, and Prepare for Production."
-**Report date:** 2026-12-01 (supersedes the 2026-11-14 edition) · **Releases:** OPEN-ISSUES-06 → OPEN-ISSUES-07 → post-release hygiene (MJG-074) · **Registry:** `issues/INDEX.md` (canonical) · **Journal:** `worklog.md`
+**Report date:** 2026-12-01, fix-wave edition (supersedes the hygiene edition of the same day) · **Releases:** OPEN-ISSUES-06 → OPEN-ISSUES-07 → post-release hygiene (MJG-074) → QA-ROLES-01 (PR #418) → **fix wave MJG-075..083 (PR #419)** → this close-out (PR #420) · **Registry:** `issues/INDEX.md` (canonical) · **Journal:** `worklog.md`
 
 ---
 
@@ -9,9 +9,9 @@
 
 | Metric | Count | Notes |
 |---|---|---|
-| Total issues identified | **73** | MJG-001 … MJG-074 (the MJG-073 number is intentionally unused — health-enrichment candidate dropped on inspection, see registry) |
-| Resolved (DONE) | **73** | Every DONE row carries branch, fix summary, owner, acceptance + verification evidence |
-| Remaining open | **0** | MJG-069 (P3 hero-CTA intent) fixed in wave 7; zero P0/P1/P2 open |
+| Total issues identified | **86** | MJG-001 … MJG-087 (MJG-073 intentionally unused — dropped on inspection); +13 from the QA waves (075–082 findings, 083 found-and-fixed this wave, 084–087 P3 backlog) |
+| Resolved (DONE) | **82** | Every DONE row carries branch, fix summary, owner, acceptance + verification evidence; MJG-075..082 + MJG-083 closed by the 13-engineer fix wave with first-hand matrix evidence |
+| Remaining open | **4** | MJG-084/085/086/087 — all P3 product/backlog (partner-UI shipment inputs, ack visibility, milestone FSM, unitCost residuals + read-scope sign-off); zero P0/P1/P2 open |
 | Blocked on user action | **0** | Publication EXECUTED: `main` = PR #416 (merge `aa0b15e`, release OPEN-ISSUES-07) via the MJG-071 SOP; the MJG-074 hygiene release follows the same flow |
 | Blocked on engineering | **0** | — |
 | False completions found | **0** | Every completion claim is re-verified by the regression suite (see §4) |
@@ -21,6 +21,8 @@ No remaining user-action blockers (resolved 2026-11-28, see OPEN-ISSUES-06 recor
 - **MJG-047 (DONE)** — released tree free of token paths (scan 0 hits); push path operational; PAT rotation remains recommended hygiene.
 - **Wave 7 (OPEN-ISSUES-07, PR #416, DONE)** — MJG-069/071/072: hero Get Started CTAs route into REGISTER mode (single-source intent fix via `openAuthIntentHash`); release SOP documented + generalized PR helper (`scripts/github-publish-pr.ts`); pagination (`page`/`pageSize` + `X-Total-Count` + Prev/Next pager UI) on six bounded lists; `docs/FEATURE_INVENTORY.md` authored as the master feature list across the entire chat lineage.
 - **Post-release hygiene (MJG-074, this wave)** — sandbox-stripped `origin` remote config repaired (daemon interference; stale tracking refs had wrongly suggested an unpushed bridge + 4 remote branches to prune — truth via fetch+prune: remote was already exactly `{main, dev}`); §12 report + worklog brought current through PR #416; PR-state probe helper tracked. Lesson: judge remote state by fetch+API probes, never by stale refs.
+
+**Fix wave (2026-12-01, "dispatch 10+ engineers to maximise safe parallelism and work on the incomplete parts till fully functional"):** 13 engineers in two phases. Phase 1: eight implementers (ENG-1..8) in parallel isolated worktrees, one OPEN finding each (MJG-075..082), conflict-free by file reservation, each shipping before/after curl evidence + a self-contained regression suite. Phase 2: five role seats (OWNER/SUPERVISOR/WORKER/SUPPLIER/LOGISTICS) verifying post-fix behavior with mockup data — consolidated by the orchestrator into one canonical matrix (`scripts/final-qa-matrix.sh`, 49 checks, 0 fails) after stale-artifact false alarms were disproven by build provenance. One genuinely new defect surfaced (MJG-083, COMPLETED-site reopen via direct PATCH) and was fixed + verified in the same wave. Full narrative: `worklog.md` "FIX-WAVE MJG-075..083".
 
 ## 2. Issues per Principal Engineer (team column of registry)
 
@@ -35,6 +37,7 @@ No remaining user-action blockers (resolved 2026-11-28, see OPEN-ISSUES-06 recor
 | Docs | 2 |
 | Product/Staff (phased design, MJG-030/036) | 1 |
 | Wave-7 + hygiene increments (MJG-071/072/074) | DevOps/Docs +2; Backend +1 (shared); Frontend +1 (shared); QA +1 (shared) |
+| Fix wave (MJG-075..083): 8 implementers + 5 QA seats + orchestrator | Security/Backend +3 (075/076/077), Frontend +2 (078/082), Backend +2 (079/081), Backend/DB +1 (080), Backend +1 (083); QA seats ×5 (verification only) |
 
 Cross-system reviews were mandatory per mandate §9: every frontend fix was re-verified against API contracts in the suite (e.g. MJG-049/055 UI resilience → contract cases 31–43 unchanged and green).
 
@@ -53,6 +56,9 @@ Cross-system reviews were mandatory per mandate §9: every frontend fix was re-v
 | `bun run test:api` (SQLite) | production standalone build + isolated DB :3111 | **43/43 pass, 228 assertions — PASS** | Close-out, on released tree |
 | `bun run test:api` (SQLite) — wave 7 | unified tree w/ pagination + CTA intent fix | **49/49 pass, 358 assertions — PASS** | OPEN-ISSUES-07 (2026-11-28) |
 | `bun run lint` + `bunx tsc --noEmit` — hygiene wave | docs-only tree (MJG-074) | **PASS** | This wave (2026-12-01) |
+| `bash scripts/api-tests.sh` — fix wave | production standalone; **10 suite files × fresh DB + fresh server per file** | **ALL PASS — exit 0** (golden 358 asserts + new suites 66/51/112/84/42/90/26) | Fix-wave integration (dev cf60975 + d18cce4) |
+| `bash scripts/api-tests-pg.sh` — fix wave | embedded Postgres; `migrate deploy` **4/4** (incl. `20261201120000_mjg080_shipment_items`) + golden journey | **49/49 pass, 0 fail — PASS (exit 0)** | Fix-wave integration |
+| `scripts/final-qa-matrix.sh` — multi-role verification | 49 live checks across 5 role seats against the post-fix production binary | **49/49 PASS, 0 fails** (worker gate sweep 11/11 × 403; read-scope key-absence; coupling; shipment quantity matrix; DTO enrichment; JSON 404/405; EAT dates; self-exclusion; segregation; tenancy) | Fix-wave close-out |
 | `bun run test:api:pg` | versioned migrations replayed on embedded Postgres + suite | **PASS ×2 consecutive** | RC2 (OPEN-ISSUES-04) |
 | Production build | `next build` standalone trace + static copy | **PASS** (inside both gates) | Close-out + RC2 |
 | Secret scan (tracked tree) | PAT / AKIA / private-key / `sk-` patterns | **0 hits** | Close-out |
@@ -84,14 +90,15 @@ Suite coverage (49 cases as of wave 7 — the original 43 plus 6 MJG-072 paginat
 
 - **AuthN/AuthZ:** scrypt hashing, DB-backed sessions, httpOnly cookies; expired-session pruning on login (MJG-054); role + **org-type** double gating on all 21 constructor-domain writes (MJG-058/064); tenant isolation proven (case 37).
 - **Input/abuse:** zod validation everywhere; rate limits with rightmost-XFF client IP (MJG-061, spoof-proof); limiter memory bounded (sweep + 10k cap + overflow bucket + long-key hashing, MJG-065).
-- **Data integrity:** transactional payment approve hardened to a conditional write predicate — race closed under Postgres READ COMMITTED (MJG-052/063); delivery-verify increments stock exactly once; bounded lists `take: 500` (MJG-053).
+- **Data integrity:** transactional payment approve hardened to a conditional write predicate — race closed under Postgres READ COMMITTED (MJG-052/063); delivery-verify increments stock exactly once; bounded lists `take: 500` (MJG-053); COMPLETED site status now terminal (MJG-083) and milestone→site coupling never downgrades (MJG-076).
+- **Role gates (fix wave):** the QA wave's P1 closed — sites/materials/movements/crew/milestones writes now require OWNER/SUPERVISOR (MJG-075/076, 11/11 adversarial probes 403); interim least-privilege read scope keeps money out of WORKER payloads (MJG-077, pending formal product sign-off via MJG-087).
 - **Secrets:** no secrets tracked; old PAT rotation = user action (MJG-047); CI workflow carries minimal `permissions: contents: read` (MJG-062).
 
 ## 8. Branch cleanup & two-branch confirmation
 
 - Local branches: `git branch -vv` ⇒ **exactly `dev` and `main`**; all temp branches deleted after merge (verified at every wave and again at close-out).
 - Remote branches: verified exactly `{main, dev}` via `git fetch --prune` + API probe (`scripts/gh-pr-probe.ts`, 0 open PRs) — earlier "4 branches to prune" readings came from stale LOCAL tracking refs, not the remote; the used release head is deleted post-merge (MJG-074 hygiene keeps the invariant).
-- `dev ⊇ main` invariant holds: `main` tip = PR #416 merge `aa0b15e` (release OPEN-ISSUES-07); `dev` carries the history-bridge on top; `git diff main dev` ⇒ **empty** (content-identical). The MJG-074 hygiene release repeats the SOP (push dev → release PR → align main → bridge dev), preserving the invariant — verify with `git diff main dev` after every release.
+- `dev ⊇ main` invariant holds: `main` tip = PR #419 merge `c5e86d4` (fix wave MJG-075..083); `dev` carries the history-bridge `792e1fa` on top; trees content-identical. The QA-ROLES-01 (PR #418) and fix-wave releases repeated the SOP (push dev → release PR → align main → bridge dev → delete release head); this close-out release (PR #420) executes the same flow — verify with `git diff main dev` after every release. During the wave the sandbox daemon flipped HEAD dev→main mid-integration (third documented interference pattern); recovery = re-merge onto dev + atomic `git update-ref` of local main to `origin/main`, refs verified individually — no content lost.
 - Direct-to-`main` development: none — remote `main` accepts only PR merges (GH006 enforced server-side since MJG-071); every release PR's merge message names the wave and its issues.
 
 ## 9. Remaining risks / blockers / approvals
@@ -107,8 +114,8 @@ Suite coverage (49 cases as of wave 7 — the original 43 plus 6 MJG-072 paginat
 
 ## 10. Release-readiness assessment
 
-**PUBLISHED — releases OPEN-ISSUES-06 (PR #415, merge `add6d05`) and OPEN-ISSUES-07 (PR #416, merge `aa0b15e`: hero-CTA register intent MJG-069, release SOP MJG-071, list pagination + pager UI MJG-072, feature inventory) are on GitHub. Remote `main` is PR-protected and only ever moves via the MJG-071 SOP. The MJG-074 hygiene release (dev bridge push + remote branch prune + this refresh) executes through the same flow — exact merge SHA on `origin/main`. Zero blockers.**
-Evidence: §4 gate table all green on the released trees (suite 49/49 · 358 assertions as of wave 7); migrations versioned and replayable (`prisma/migrations/` init → partner_org_types → partner_phase2; `db:migrate:deploy` on hosted Postgres verified twice); deploy-from-`main`-only encoded in docs + configs; rollback reviewed (previous standalone build + `db` backup/restore kit `scripts/db-backup.ts` / `db-restore.ts`, `docs/BACKUPS.md`).
+**PUBLISHED — releases OPEN-ISSUES-06 (PR #415, `add6d05`), OPEN-ISSUES-07 (PR #416, `aa0b15e`), hygiene (PR #417, `3d200ca`), QA-ROLES-01 (PR #418, `46320d9`), and the fix wave (PR #419, `c5e86d4`: MJG-075..082 fixed — RBAC write gates, read-scope projection, evidence UI segregation, logistics DTO enrichment + pagination, shipment quantities, API-consistency batch, UI polish) are on GitHub; this close-out (PR #420: MJG-083 terminal guard + registry/report/worklog) executes through the same SOP. Remote `main` is PR-protected and only ever moves via the MJG-071 SOP. Zero engineering blockers; 4 P3 product/backlog items open (MJG-084..087).**
+Evidence: §4 gate table all green on the released trees — the fix wave raised the bar to **10 suite files × isolated runs (SQLite)** + **Postgres 49/49 with 4/4 versioned migrations** + a **49-check multi-role QA matrix**; migrations versioned and replayable (`prisma/migrations/` init → partner_org_types → partner_phase2 → **mjg080_shipment_items**; `db:migrate:deploy` on hosted Postgres verified three times); deploy-from-`main`-only encoded in docs + configs; rollback reviewed (previous standalone build + `db` backup/restore kit `scripts/db-backup.ts` / `db-restore.ts`, `docs/BACKUPS.md`).
 
 ## 11. Recommended next steps (deployment & production monitoring)
 
