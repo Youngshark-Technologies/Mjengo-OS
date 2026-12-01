@@ -562,3 +562,18 @@ Work Log:
 Stage Summary:
 - Registry: 72 rows, 72 DONE, 0 OPEN (CI enablement external/dormant; Vercel/Render connection + PAT rotation = user actions) (CI enablement stays external/dormant; Vercel/Render connection + PAT rotation = user actions).
 - Next: release via the NEW SOP (dev push → release/open-issues-07 head → PR merge via scripts/github-publish-pr.ts → align main → bridge dev).
+
+---
+Task ID: OPEN-ISSUES-07 (addendum — publication record + post-release hygiene)
+Agent: Staff Engineer (DevOps/Docs PE)
+Task: Record the OPEN-ISSUES-07 publication (PR #416) that landed after the wave-7 worklog entry, and close the remaining publication loose ends: unpushed dev history-bridge, remote non-permanent branch prune, §12 report + worklog currency (MJG-074).
+
+Work Log:
+- Publication record (backfilled): OPEN-ISSUES-07 released per the MJG-071 SOP — `release/open-issues-07` head → PR #416 → merge commit `aa0b15e` on origin/main (hero-CTA register intent MJG-069; release SOP MJG-071; list pagination + pager UI MJG-072; docs/FEATURE_INVENTORY.md); local main aligned ff-only; dev bridge `ed69ebf` created (tree identical to main).
+- Resume probe (2026-12-01): local main == origin/main (`aa0b15e`) — main fully published; local dev `ed69ebf` UNPUSHED (origin/dev `f1daae8` is its parent → clean FF available); remote non-permanent branches: `release/open-issues-06`, `release/open-issues-07` (both merged into origin/main), legacy `fix/vercel-build-script` (merged), `dependabot/github_actions/actions-updates-d884b4a175` (unmerged; open-PR probe = 0, its PR already closed).
+- Filed MJG-074 and executed it on chore/post-release-hygiene: registry row + detail; report §1/§2/§4/§6/§8/§9/§10/§11 refreshed (73 rows / 73 DONE / 0 OPEN; wave-7 suite 49/49 · 358 assertions; PR #416 publication record; §11 adds the release-head + branch-prune hygiene step); probe helper `scripts/gh-pr-probe.ts` tracked (fetch-based; token via GH_TOKEN env only).
+- Gates on the wave tree: lint PASS, tsc PASS (docs-only change — suite untouched; last full suite 49/49 pass · 358 assertions on the identical source tree, 2026-11-28).
+- Publication (this wave, per MJG-071 SOP): chore/post-release-hygiene → dev via plumbing; push dev (FF); release head `release/post-release-hygiene` → PR open+merge via scripts/github-publish-pr.ts → align local main (ff-only) → bridge dev → push; then remote prune of ALL non-permanent branches including the used release head (merge-ancestry verified per branch before deletion).
+
+Stage Summary:
+- Registry 73/73 DONE, 0 OPEN (MJG-073 number intentionally unused). Remote = exactly `main` + `dev`; local/remote parity verified post-release. Zero engineering items remain — Vercel/Render project connection and PAT rotation stay product-owner actions (docs/DEPLOYMENT.md § Release SOP + env matrix).
