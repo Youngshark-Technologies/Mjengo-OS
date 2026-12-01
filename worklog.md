@@ -577,3 +577,19 @@ Work Log:
 
 Stage Summary:
 - Registry 73/73 DONE, 0 OPEN (MJG-073 number intentionally unused). Remote = exactly `main` + `dev`; local/remote parity verified post-release. Zero engineering items remain — Vercel/Render project connection and PAT rotation stay product-owner actions (docs/DEPLOYMENT.md § Release SOP + env matrix).
+
+---
+Task ID: OPEN-ISSUES-07 (addendum 2 — hygiene execution results + stale-ref correction)
+Agent: Staff Engineer (DevOps/Docs PE)
+Task: Record the ACTUAL execution results of MJG-074. The addendum above was authored from STALE local remote-tracking refs before execution; per the no-fiction discipline, corrections ship BEFORE release.
+
+Work Log:
+- Origin remote config was GONE (`git remote -v` empty; daemon interference documented since MJG-047) while `refs/remotes/origin/*` survived as STALE snapshots → the addendum's "UNPUSHED dev bridge" and "4 remote branches to prune" findings were WRONG. Re-added `origin` (https://github.com/Youngshark-Technologies/Mjengo-OS.git).
+- Truth via `git fetch --prune` + API: origin/dev was ALREADY at the bridge `ed69ebf` (SOP step 5's second push HAD executed); remote branches ALREADY exactly `{main, dev}` (`release/open-issues-06`, `release/open-issues-07`, `fix/vercel-build-script`, `dependabot/…` all absent on remote — only stale LOCAL tracking refs); open-PR probe = 0. Registry row + §12 report wording corrected in this wave BEFORE release.
+- Pushes: askpass worked first try after the remote repair (credential intact, write scope proven) — `dev` FF `ed69ebf..83f5fe5`; release head `release/post-release-hygiene` pushed (`--force-with-lease` re-point at the corrected tree before PR).
+- Post-merge hygiene reduced to: delete the used release head (remote + local) and keep the two-branch invariant — no legacy remote branches existed.
+- Gates on the corrected tree: lint PASS, tsc PASS (docs-only; suite untouched — 49/49 · 358 assertions on the identical source tree, 2026-11-28).
+- Daemon interference handling: two mid-edit HEAD-flips to main during this wave; committed trees verified intact (`git show dev:<file>`) and the edit re-applied on the temp branch — the "verify committed trees, not worktrees" discipline held.
+
+Stage Summary:
+- Registry 73/73 DONE, 0 OPEN (MJG-073 number intentionally unused). Remote = exactly `main` + `dev`; parity verified post-release; report/worklog current through PR #416 + this hygiene release. Remaining: Vercel/Render project connection + PAT rotation (product-owner actions, docs/DEPLOYMENT.md § Release SOP + env matrix).
