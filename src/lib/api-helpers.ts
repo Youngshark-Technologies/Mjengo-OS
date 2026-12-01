@@ -114,6 +114,13 @@ export async function findOrgRecord<T>(
 
 export const idSchema = z.string().min(1, 'id is required')
 // Accepts absent key (outer z.optional when wrapped), explicit null, '' or an ISO date/datetime string.
+// MJG-081 — a date-only string ('2026-03-01') is a CALENDAR date in
+// Africa/Nairobi, not a UTC instant: bare `new Date('2026-03-01')` parses to
+// UTC midnight (2026-03-01T00:00:00.000Z) which renders as 03:00 EAT — an
+// off-by-one day on any UI that formats in local (EAT) time. Africa/Nairobi
+// is fixed at UTC+03:00 year-round (no DST), so we can pin midnight with a
+// numeric offset instead of the IANA zone name. Full ISO datetimes already
+// carry their own offset and parse unchanged.
 export const optionalDate = z
   .union([
     z.string().datetime({ offset: true }),
@@ -122,4 +129,28 @@ export const optionalDate = z
     z.null(),
   ])
   .optional()
-  .transform(v => (v ? new Date(v) : null))
+  .transform(v => {
+    if (!v) return null
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(`${v}T00:00:00+03:00`) // EAT midnight
+    return new Date(v)
+  })
+
+// MJG-081 — notes columns come in two shapes in the Prisma schema:
+//   - NOT NULL DEFAULT "" (PurchaseOrder.notes, Delivery.notes): the stored
+//     value is always a string, so '' / null / undefined all normalize to ''
+//     (trimmed) — never write null into a non-null column.
+//   - NULLABLE (Shipment.notes): '' / null / undefined all normalize to null so
+//     "no notes" is one canonical value.
+// Adoption note: ENG-7's MJG-081 routes are read-only for notes (partner PO
+// list, partners directory), so today nothing consumes these at a request-body
+// boundary. Call them right after parseBody in routes that accept notes
+// fields, e.g. `notes: normalizeNotes(body.notes)` — later route owners
+// (ENG-5/ENG-6 scopes) should adopt these instead of ad-hoc `?? ''` spreads.
+export function normalizeNotes(v: string | null | undefined): string {
+  return (v ?? '').trim()
+}
+
+export function normalizeOptionalNotes(v: string | null | undefined): string | null {
+  const trimmed = (v ?? '').trim()
+  return trimmed === '' ? null : trimmed
+}
