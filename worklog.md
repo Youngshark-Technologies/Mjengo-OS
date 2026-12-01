@@ -593,3 +593,21 @@ Work Log:
 
 Stage Summary:
 - Registry 73/73 DONE, 0 OPEN (MJG-073 number intentionally unused). Remote = exactly `main` + `dev`; parity verified post-release; report/worklog current through PR #416 + this hygiene release. Remaining: Vercel/Render project connection + PAT rotation (product-owner actions, docs/DEPLOYMENT.md § Release SOP + env matrix).
+
+---
+Task ID: QA-ROLES-01 (role-based QA wave — test as different roles, create mock data, record findings)
+Agent: Staff Engineer + 4 parallel role-test agents (QA-A OWNER [browser+API], QA-B SUPERVISOR/WORKER, QA-C Supplier partner, QA-D Logistics partner) + Staff close-out
+Task: Per product directive, dispatch a team of engineers to test MjengoOS as different roles while creating test/mockup data, recording everything they notice. Governance: findings re-verified before filing; docs-only wave released via SOP.
+
+Work Log:
+- Environment: throwaway DB (prisma db push → file:/tmp/mjengo-qa.db), production standalone build, server :3100 (isolated; dev :3000, suite :3111, PG :3113 untouched). Smoke: health ok/connected, landing 200, auth-guard 401.
+- Seeded 3 orgs + 5 users via API (no register-path QA traffic; contracts read from tests/api-mjengo.test.ts). Server records 3 orgs / 5 users confirmed.
+- 4 parallel role agents; QA-A hit the 200-turn budget (partial journey + artifacts); QA-B handled a mis-routed wrap-up directive by writing a HANDOFF file instead of inventing OWNER steps (constraint discipline held). Staff executed the OWNER close-out first-hand from the handoff: payment approve→409→mark-paid; delivery verify-once (stock delta exactly +10; re-verify 422); OWNER self-verify evidence 403 (segregation, exact message); pagination contract 6/6 + pager UI "Page 2 of 2"; worker-privilege re-verification (site POST 201 / PATCH→COMPLETED 200 / material 201 / movement 201 / milestone PATCH→COMPLETED 200).
+- Findings filed as OPEN issues MJG-075..082 (1×P1, 5×P2, 2×P3 batches; no P0 — no cross-tenant leak, no auth bypass on money/evidence red lines). Registry 81 rows: 73 DONE + 8 OPEN. Full evidence: docs/QA_ROLE_TESTING_REPORT.md; per-actor reports in /tmp/qa-role-testing/.
+- Red lines confirmed holding: OWNER-only money actions (403 incl. bogus ids), evidence segregation (both roles, exact message), member-minting 403 + mass-assignment stripping, partner tenancy (13–22 polls each, zero DRAFT/foreign-PO leaks), FSMs (409/422 contracts), MJG-072 pagination contract API+UI, cookie/session contract, zero browser page errors.
+- Mock data volume: 3 orgs, 5 users, 8 sites, ~66 movements, 8 roster workers + attendance + assignments, POs (SENT/DRAFT), 5 deliveries (3 verified), 3 payments, evidence (1 left REPORTED), supplier-partner link, logistics carrier assignment.
+- Gates on the wave tree: lint PASS, tsc PASS (docs + registry only; no src changes — suite surface untouched, still 49/49 · 358 assertions as of 2026-11-28).
+- Merge via plumbing: chore/qa-role-wave → dev (registry MJG-075..082 + QA report + feature-inventory §8 update + worklog). Release via MJG-071 SOP (release head → PR via scripts/github-publish-pr.ts → align main → bridge dev); post-merge release-head cleanup.
+
+Stage Summary:
+- Registry: 81 rows — 73 DONE, 8 OPEN (MJG-075..082, filed from the role-based QA wave; next fix wave recommended order: 075 → 078 → 079/080 → 076 → 077 → 081/082). QA server + throwaway DB left on :3100 for fix verification. Zero P0s; the money/evidence/segregation red lines all held under adversarial probing from four roles.
