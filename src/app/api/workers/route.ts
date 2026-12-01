@@ -51,7 +51,9 @@ export async function GET(req: Request) {
 // POST /api/workers — register a worker.
 export async function POST(req: Request) {
   return handle(async () => {
-    const user = await requireUser(undefined, { orgType: ['CONSTRUCTOR'] })
+    // MJG-076 — crew-write rule: master-data writes are OWNER/SUPERVISOR-only
+    // (WORKER keeps full read access via GET above).
+    const user = await requireUser(['OWNER', 'SUPERVISOR'], { orgType: ['CONSTRUCTOR'] })
     const body = await parseBody(req, createSchema)
 
     const worker = await db.worker.create({

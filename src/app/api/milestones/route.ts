@@ -54,7 +54,9 @@ export async function GET(req: Request) {
 // POST /api/milestones — create a milestone on an org-owned site.
 export async function POST(req: Request) {
   return handle(async () => {
-    const user = await requireUser(undefined, { orgType: ['CONSTRUCTOR'] })
+    // MJG-076 — milestone writes are OWNER/SUPERVISOR-only (matching the
+    // PATCH /api/milestones/[id] gate); milestone READS stay any-role.
+    const user = await requireUser(['OWNER', 'SUPERVISOR'], { orgType: ['CONSTRUCTOR'] })
     const body = await parseBody(req, createSchema)
 
     const site = await db.site.findFirst({
