@@ -81,6 +81,14 @@ Single source of truth for task status, ownership, and evidence. Workflow per is
 | MJG-071 | Release SOP: remote main is PR-protected (GH006 observed) — docs updated; releases flow dev → release/* head branch → PR merge via generalized scripts/github-publish-pr.ts (env-token, CLI args) | DevOps/Docs | chore/release-sop | DONE |
 | MJG-072 | Frontend pagination for the bounded list endpoints (MJG-053 take:500 deferral): backward-compatible page/pageSize + X-Total-Count on payments, deliveries, evidence, assignments, inventory movements, purchase orders; pager UI in views; suite cases | Backend/Frontend/QA | feat/list-pagination | DONE |
 | MJG-074 | Post-release hygiene & close-out evidence refresh: repair sandbox-stripped origin remote config; verify (not assume) remote state via fetch+prune — remote already exactly {main, dev} (stale tracking refs had suggested drift); bring §12 report + worklog current through PR #416; PR-state probe helper | DevOps/Docs | chore/post-release-hygiene | DONE |
+| MJG-075 | P1 role-gate gap (role-based QA wave): WORKER can create AND edit Sites (POST 201 / PATCH 200 incl. other users' rows), mint Materials (201), and post stock Movements that change custody (201, stock 220→215) — `requireUser` on these writes carries no role array. First-hand re-verified by Staff close-out | Security/Backend | — | OPEN |
+| MJG-076 | P2 crew-write scope asymmetry (role-based QA wave): WORKER creates workers/assignments (201) it can never transition (PATCH 403 per MJG-044) yet completes Milestones (PATCH 200) that drive dashboard progress; site progress/status decoupled (100% while PLANNING). Single crew-write rule + milestone role gate + milestone→site-status semantics needed | Backend/Product | — | OPEN |
+| MJG-077 | P2 read-scope product decision (role-based QA wave): WORKER reads expose full financials + member directory (payments ledger amounts/references, users emails/roles, dashboard monthlySpend/stockValue). Intended transparency or restricted reads — product sign-off required | Security/Product | — | OPEN |
+| MJG-078 | P2 UI-affordance contradiction (role-based QA wave): Evidence view renders Verify/Reject buttons to the reporter on their OWN REPORTED evidence (OWNER and SUPERVISOR variants observed) while the API correctly 403s (segregation red line holds). Hide/disable the affordance when reporter === current user | Frontend | — | OPEN |
+| MJG-079 | P2 partner DTO under-exposure (role-based QA wave): logistics delivery-task DTO gives siteName only — no site address, no items (materials/quantities); a hauler cannot see what or where to haul (supplier PO DTO has line items — parity). Enrich task DTO with items[] + site location, nothing over-exposed | Backend | — | OPEN |
+| MJG-080 | P2 shipment quantity gap (role-based QA wave): shipment log rejects any quantity concept (strict zod "Unrecognized key: quantity" on quantity 9999 / -5) — over/short delivery is unrecordable partner-side; quantities live only in the constructor deliveries flow. Add optional delivered-quantities or expose read-only PO items to the supplier | Backend/Product | — | OPEN |
+| MJG-081 | P3 API-consistency batch (role-based QA wave): JSON catch-all for unknown /api paths (Next HTML 404 today) + 405 empty bodies; partner PO-list and delivery-task endpoints silently ignore page/pageSize while constructor endpoints 400 (MJG-072 parseQuery); /api/partners lists the caller's own org to itself; missing carrierName returns generic zod message instead of authored "carrierName is required"; date-only fields parse to UTC midnight (EAT+3 off-by-one display risk); notes "" vs null dual shape; no detail-GET routes for payments/deliveries/evidence (design note: list-only contract) | Backend | — | OPEN |
+| MJG-082 | P3 UI-polish batch (role-based QA wave): "5 deliverys" typo (deliveries count label); unify null-supplier labels ("No supplier recorded" on deliveries view vs "unknown supplier" in dashboard recent activity); React Select controlled↔uncontrolled console warnings on the inventory site selector (progress/status coupling is tracked in MJG-076) | Frontend | — | OPEN |
 
 ---
 
@@ -457,3 +465,43 @@ Ten parallel read-only audits (2026-11-12): CTA wiring, FE/BE integration, secur
 **Lesson:** judge remote state by `git fetch --prune` + API probes, never by local tracking refs — the daemon can desync them; verify committed trees after any HEAD anomaly (this wave survived two daemon HEAD-flips via exactly that discipline).
 **Numbering note:** MJG-073 was reserved for health-endpoint enrichment and dropped on inspection (`/api` health is already DB-aware with 503-degraded, see worklog wave 7) — the number is intentionally unused.
 **Owner:** DevOps/Docs PE. **Accept:** remote = exactly `main` + `dev` (verified); local/remote parity after release (`git diff main dev` empty); report/worklog current. **Verify:** post-release ref-checks + lint/tsc (docs-only wave; suite untouched — last full suite 49/49 · 358 assertions on the identical source tree, 2026-11-28).
+
+## QA-ROLES-01 — role-based QA wave evidence (2026-12-01)
+**Method:** 4 role actors in parallel against a throwaway DB on the production standalone build (:3100) — QA-A CONSTRUCTOR OWNER (UI walk via agent-browser + API depth; agent hit turn budget, journey completed by Staff close-out from QA-B's handoff), QA-B SUPERVISOR+WORKER (permission matrix + escalation probes), QA-C SUPPLIER partner OWNER (tenancy + PO acknowledge + shipments), QA-D LOGISTICS partner OWNER (tenancy + delivery-task acknowledge). Seeded identities (no register calls; 0 429s). Full per-actor reports: /tmp/qa-role-testing/qa-{a-owner,b-roles,c-supplier,d-logistics}.md (consolidated: docs/QA_ROLE_TESTING_REPORT.md). Findings BELOW were first-hand re-verified by the Staff close-out before filing (approve→409→mark-paid chain, verify-once stock delta +10 exactly, owner self-verify 403, worker site/material/movement/milestone writes 201/200, DRAFT-PO delivery verified 200, pagination contract 6/6, pager UI "Page 2 of 2").
+**Red lines confirmed holding:** OWNER-only payment approve/mark-paid (403 even on bogus ids); evidence segregation 403 for reporter (both roles, exact message); users/member-creation 403 for non-OWNER; role/organizationId mass-assignment stripped; cross-org ids 404/empty; cookie contract (Secure/HttpOnly/SameSite); MJG-033/044/051 regressions green; partner tenancy (13+ polls, zero DRAFT/foreign-PO leaks).
+
+## MJG-075 — WORKER write access to sites/materials/stock (OPEN — unassigned)
+**Observed (QA-B ×2, Staff re-verified ×1):** `requireUser(undefined, {orgType:['CONSTRUCTOR']})` on sites POST+PATCH, materials POST, inventory/movements POST — no role array. Worker created a site (201), renamed + status-flipped another user's row (200), minted a material (201), posted a real stock OUT (201; 220→215). Net effect: inventory custody and site records are mutable by the least-privileged role, and worker site edits feed the dashboard.
+**Fix direction:** `requireUser(['OWNER','SUPERVISOR'], …)` on those writes (suite +3 cases: worker 403 ×3, supervisor still 201).
+**Owner:** Security/Backend PE. **Accept:** least-privilege matrix per MJG-077 decision; no regression in OWNER/SUPERVISOR paths.
+
+## MJG-076 — crew-write scope asymmetry + milestone/status semantics (OPEN — unassigned)
+**Observed (QA-B, milestone half re-verified by Staff):** worker POST /api/workers 201, POST /api/assignments 201, but assignment PATCH → 403 (MJG-044 correct) — creates it can never advance; milestone PATCH by worker → **200** (Staff: owner-created milestone → worker PATCH COMPLETED → 200), silently driving dashboard progress; dashboard showed "Westlands Ridge Apartments — Planning — 1/1 milestones — **100%**" (progress/status decoupled even for legitimate completions).
+**Fix direction:** one crew-write rule (either workers+assignments+milestones all supervisor-gated, or worker can advance own assignments); milestone PATCH → OWNER/SUPERVISOR; decide milestone-completion → site-status proposal semantics.
+**Owner:** Backend/Product PE.
+
+## MJG-077 — read-scope: financials + member directory visible to WORKER (OPEN — product decision)
+**Observed (QA-B):** worker GET payments ledger (amounts, references, methods), users directory (emails, roles), dashboard monthlySpend/stockValue → all 200 with full data. May be intended site-transparency; needs explicit product sign-off. If restricted: payment amounts/references and user emails are the sensitive fields.
+**Owner:** Security/Product PE. **Accept:** documented decision either way (+ gates if restricted).
+
+## MJG-078 — Evidence UI offers self-verification to the reporter (OPEN — unassigned)
+**Observed (Staff, OWNER variant; QA-B, SUPERVISOR variant):** evidence card for own REPORTED record renders Verify/Reject action buttons; API 403s with the segregation message. Dead-end affordance on a compliance-critical flow.
+**Fix direction:** hide/disable buttons when `reportedById === session userId` (+ tooltip "another supervisor must review").
+**Owner:** Frontend PE.
+
+## MJG-079 — logistics delivery-task DTO: no load contents, no site address (OPEN — unassigned)
+**Observed (QA-D):** /api/partner/delivery-tasks exposes siteName + status only; no site location, no items[]. A hauler cannot plan what/where to haul. Supplier PO DTO already includes line items (parity argument). Nothing over-exposed today (no costs/org internals) — enrichment must keep that line.
+**Owner:** Backend PE.
+
+## MJG-080 — shipment log has no quantity semantics (OPEN — product decision)
+**Observed (QA-C ×2):** shipment POST with `quantity` → 400 "Unrecognized key: quantity" (strict zod); over-shipment (9999 vs PO qty 5) and short-shipment are unrecordable partner-side; constructor deliveries flow owns quantities. Partner-side over/short visibility would close the loop on discrepancy detection.
+**Fix direction:** optional per-item delivered-quantity on shipments (validated against PO items) or read-only PO items exposure to the linked supplier.
+**Owner:** Backend/Product PE.
+
+## MJG-081 — API-consistency batch (OPEN — unassigned)
+**Observed (QA-B/C/D + Staff):** (a) unknown /api/* → Next.js HTML 404; method mismatch → 405 empty body (one transient 308) — add JSON catch-all under /api; (b) partner PO list + delivery-task endpoints silently ignore page/pageSize & garbage (200) while constructor endpoints 400 per MJG-072 parseQuery — reuse it; (c) /api/partners lists the caller's own org to itself (meaningless for linking); (d) missing carrierName → generic "expected string, received undefined" instead of authored message; (e) date-only inputs parse to UTC midnight (EAT +3 display off-by-one risk on dueDate/deliveredAt); (f) notes "" (PO) vs null (shipment) dual empty-shape; (g) no detail-GET routes for payments/deliveries/evidence — either add routes or document list-only as the contract.
+**Owner:** Backend PE.
+
+## MJG-082 — UI-polish batch (OPEN — unassigned)
+**Observed (Staff browser walk):** "5 deliverys" → deliveries (count label); null-supplier labels differ ("No supplier recorded" vs "unknown supplier"); React Select controlled↔uncontrolled warnings on the inventory site selector (stabilize defaultValue/value).
+**Owner:** Frontend PE.

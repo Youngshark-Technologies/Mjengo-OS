@@ -78,6 +78,7 @@
 | MJG-069 hero-CTA REGISTER intent | **DONE this wave** (verified live) |
 | MJG-071 release SOP docs + generalized publish script | **DONE this wave** |
 | MJG-072 list pagination (API + UI + tests) | **DONE this wave** |
+| **Role-based QA wave findings (2026-12-01, QA-ROLES-01)**: MJG-075 (P1 worker write-gate gap on sites/materials/movements), MJG-076 (crew-write asymmetry + milestone/status semantics), MJG-077 (read-scope product decision), MJG-078 (evidence self-verify affordance), MJG-079/080 (partner DTO/quantity enrichment), MJG-081/082 (P3 polish batches) | **OPEN — filed for the next fix wave** (no P0; money/evidence/segregation red lines all held under adversarial probing; evidence: docs/QA_ROLE_TESTING_REPORT.md) |
 | CI enablement | DORMANT — blocked on GitHub Actions billing unlock (external); `.github/workflows/ci.yml` ships ready; local dual-engine gates remain authoritative |
 
 ## 9. USER ACTIONS to reach full production (from chat directives)
