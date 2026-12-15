@@ -290,6 +290,18 @@ export function DeliveriesView({ user }: { user: SessionUser }) {
                   )}
                 </div>
 
+                {/* MJG-085 — carrier acknowledgment surfaced constructor-side:
+                    the dispatch loop closes (hauler acks → dispatcher sees
+                    who acknowledged and when), independent of verification. */}
+                {d.acknowledgedAt ? (
+                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                    <CheckCircle2 className="size-3.5" />
+                    Carrier acknowledged
+                    {d.acknowledgedByName ? ` by ${d.acknowledgedByName}` : ''}
+                    {` · ${format(new Date(d.acknowledgedAt), 'd MMM yyyy, HH:mm')}`}
+                  </p>
+                ) : null}
+
                 <Separator className="my-3" />
 
                 <ul className="space-y-1.5">

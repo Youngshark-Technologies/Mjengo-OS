@@ -195,6 +195,10 @@ export interface DeliveryDTO {
   deliveredAt: string
   verifiedByName: string | null
   verifiedAt: string | null
+  // MJG-085 — carrier acknowledgment surfaced to the constructor: the dispatch
+  // loop closes (hauler acks → dispatcher sees who acknowledged, and when).
+  acknowledgedAt: string | null
+  acknowledgedByName: string | null
   notes: string
   items: DeliveryItemDTO[]
 }

@@ -21,6 +21,10 @@ import {
 // ─── DTO mapping ──────────────────────────────────────────────────────────────
 // NOTE: Delivery carries verifiedById but no verifiedBy relation in the schema,
 // so verifier names are resolved with a separate org-scoped User query.
+// MJG-085: acknowledgedById points at the carrier org's user (cross-org by
+// design — the hauler's session acks the task), so the acknowledger map is
+// resolved by id across orgs; the ids originate from THIS org's own delivery
+// rows, and only the display name is exposed.
 
 const deliveryInclude = {
   items: { include: { material: true } },
@@ -33,7 +37,11 @@ const deliveryInclude = {
 
 type DeliveryWithRelations = Prisma.DeliveryGetPayload<{ include: typeof deliveryInclude }>
 
-function toDeliveryDTO(delivery: DeliveryWithRelations, verifiedByName: string | null): DeliveryDTO {
+function toDeliveryDTO(
+  delivery: DeliveryWithRelations,
+  verifiedByName: string | null,
+  acknowledgedByName: string | null,
+): DeliveryDTO {
   return {
     id: delivery.id,
     siteId: delivery.siteId,
@@ -45,6 +53,10 @@ function toDeliveryDTO(delivery: DeliveryWithRelations, verifiedByName: string |
     deliveredAt: delivery.deliveredAt.toISOString(),
     verifiedByName,
     verifiedAt: delivery.verifiedAt ? delivery.verifiedAt.toISOString() : null,
+    // MJG-085 — carrier ack stamp + acknowledger display name (null until the
+    // LOGISTICS partner acknowledges the pickup).
+    acknowledgedAt: delivery.acknowledgedAt ? delivery.acknowledgedAt.toISOString() : null,
+    acknowledgedByName,
     notes: delivery.notes,
     items: delivery.items.map(item => ({
       materialId: item.materialId,
@@ -64,6 +76,20 @@ async function verifierNameMap(ids: (string | null)[], organizationId: string): 
     select: { id: true, name: true },
   })
   return new Map(verifiers.map(v => [v.id, v.name]))
+}
+
+// MJG-085 — acknowledgers belong to the carrier (LOGISTICS) organization, so
+// unlike verifierNameMap this lookup is NOT org-scoped. That is safe: the ids
+// come from this org's own deliveries (acknowledge is carrier-org guarded),
+// and the only value surfaced is the display name.
+async function acknowledgerNameMap(ids: (string | null)[]): Promise<Map<string, string>> {
+  const uniqueIds = [...new Set(ids.filter((id): id is string => id !== null))]
+  if (uniqueIds.length === 0) return new Map()
+  const acknowledgers = await db.user.findMany({
+    where: { id: { in: uniqueIds } },
+    select: { id: true, name: true },
+  })
+  return new Map(acknowledgers.map(a => [a.id, a.name]))
 }
 
 // ─── Validation ───────────────────────────────────────────────────────────────
@@ -121,8 +147,18 @@ export async function GET(req: Request) {
       paged ? db.delivery.count({ where }) : Promise.resolve(0),
     ])
 
-    const names = await verifierNameMap(deliveries.map(d => d.verifiedById), user.organizationId)
-    const rows = deliveries.map(d => toDeliveryDTO(d, (d.verifiedById && names.get(d.verifiedById)) || null))
+    const [names, ackNames] = await Promise.all([
+      verifierNameMap(deliveries.map(d => d.verifiedById), user.organizationId),
+      // MJG-085 — carrier acknowledgers resolve cross-org (see above).
+      acknowledgerNameMap(deliveries.map(d => d.acknowledgedById)),
+    ])
+    const rows = deliveries.map(d =>
+      toDeliveryDTO(
+        d,
+        (d.verifiedById && names.get(d.verifiedById)) || null,
+        (d.acknowledgedById && ackNames.get(d.acknowledgedById)) || null,
+      ),
+    )
     if (!paged) return ok(rows)
     return NextResponse.json(
       { data: rows },
@@ -192,6 +228,6 @@ export async function POST(req: Request) {
       },
       include: deliveryInclude,
     })
-    return ok(toDeliveryDTO(delivery, null), 201)
+    return ok(toDeliveryDTO(delivery, null, null), 201)
   })
 }
