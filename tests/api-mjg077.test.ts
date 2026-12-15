@@ -27,6 +27,12 @@
 //      OWNER sees unitCost/total unchanged.
 //
 // MJG-077 — INTERIM least-privilege read scope (pending product sign-off).
+// MJG-087 — RATIFIED: the four interim defaults above are now the permanent
+// least-privilege read scope for WORKER, extended to the residual money
+// surfaces: GET /api/inventory and GET /api/materials strip unitCost, and a
+// money-field key walk audits every WORKER-visible payload. Documented
+// exception: worker directory dailyRate stays visible (shared operational
+// context for site planning — ratified as-is).
 
 /// <reference types="bun-types" />
 import { describe, expect, test } from 'bun:test'
@@ -450,5 +456,99 @@ describe('MJG-077 — interim WORKER read scope (isolated server)', () => {
     expect(ownerDetail.status).toBe(200)
     expect(data(ownerDetail)?.total).toBe(84000)
     expect(data(ownerDetail)?.items?.[0]?.unitCost).toBe(700)
+  })
+
+  // ─── MJG-087 — RATIFIED read scope: residuals + money-field key walk ────────
+
+  test('12 MJG-087 #1: WORKER inventory rows carry NO unitCost; OWNER keeps values', async () => {
+    const workerRows = await call('/api/inventory', { session: 'worker' })
+    expect(workerRows.status).toBe(200)
+    const rows = data(workerRows) as Array<Record<string, unknown>>
+    expect(rows.length).toBeGreaterThanOrEqual(1)
+    for (const row of rows) {
+      expect(row).not.toHaveProperty('unitCost') // money ingredient stripped
+      expect(row).toHaveProperty('materialName')
+      expect(row).toHaveProperty('quantity')
+      expect(row).toHaveProperty('unit')
+      expect(row).toHaveProperty('siteName')
+    }
+
+    const ownerRows = await call('/api/inventory', { session: 'owner' })
+    expect(ownerRows.status).toBe(200)
+    const own = (data(ownerRows) as Array<Record<string, unknown>>)[0]
+    expect(own?.unitCost).toBe(700) // OWNER byte-unchanged
+    expect(own?.quantity).toBe(220)
+
+    const supRows = await call('/api/inventory', { session: 'supervisor' })
+    expect(supRows.status).toBe(200)
+    for (const row of data(supRows) as Array<Record<string, unknown>>) {
+      expect(row).toHaveProperty('unitCost')
+    }
+  })
+
+  test('13 MJG-087 #2: WORKER materials directory has no unitCost; OWNER does', async () => {
+    const workerRows = await call('/api/materials', { session: 'worker' })
+    expect(workerRows.status).toBe(200)
+    const rows = data(workerRows) as Array<Record<string, unknown>>
+    expect(rows.length).toBeGreaterThanOrEqual(1)
+    for (const row of rows) {
+      expect(row).not.toHaveProperty('unitCost')
+      expect(row).toHaveProperty('name')
+      expect(row).toHaveProperty('unit')
+      expect(row).toHaveProperty('category')
+    }
+
+    const ownerRows = await call('/api/materials', { session: 'owner' })
+    expect(ownerRows.status).toBe(200)
+    expect((data(ownerRows) as Array<Record<string, unknown>>)[0]?.unitCost).toBe(700)
+  })
+
+  test('14 MJG-087 #3: money-field key walk over every WORKER-visible payload', async () => {
+    const MONEY_KEYS = new Set([
+      'unitCost',
+      'total',
+      'stockValue',
+      'monthlySpend',
+      'amount',
+    ])
+
+    const walk = (node: unknown, path: string, violations: string[]) => {
+      if (Array.isArray(node)) {
+        node.forEach((entry, i) => walk(entry, `${path}[${i}]`, violations))
+        return
+      }
+      if (node !== null && typeof node === 'object') {
+        for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+          if (MONEY_KEYS.has(key)) violations.push(`${path}.${key}`)
+          walk(value, `${path}.${key}`, violations)
+        }
+      }
+    }
+
+    // Ratified WORKER-visible surfaces (payments is 403 → covered by #1).
+    const surfaces: Array<[string, string]> = [
+      ['deliveries', '/api/deliveries'],
+      ['purchase-orders', '/api/purchase-orders'],
+      ['inventory', '/api/inventory'],
+      ['materials', '/api/materials'],
+      ['dashboard', '/api/dashboard'],
+      ['users', '/api/users'],
+      ['sites', '/api/sites'],
+      ['milestones', `/api/milestones?siteId=${S.siteId}`],
+    ]
+    for (const [label, path] of surfaces) {
+      const r = await call(path, { session: 'worker' })
+      expect([200, 403]).toContain(r.status)
+      if (r.status === 200) {
+        const violations: string[] = []
+        walk(data(r), label, violations)
+        expect(violations).toEqual([])
+      }
+    }
+
+    // Documented exception (ratified as-is): the worker directory keeps
+    // dailyRate — shared operational context, not a financial ledger field.
+    const workers = await call('/api/workers', { session: 'worker' })
+    expect(workers.status).toBe(200)
   })
 })
