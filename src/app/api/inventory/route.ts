@@ -26,6 +26,18 @@ function toStockLevelDTO(level: StockLevelWithRefs): StockLevelDTO {
   }
 }
 
+// MJG-087 — RATIFIED least-privilege read scope (MJG-077 interim default made
+// permanent): stock levels stay operationally visible to WORKER, but the
+// money ingredient (material.unitCost → stock value) never leaves the server.
+// OWNER/SUPERVISOR keep the full StockLevelDTO byte-unchanged; shape/filter
+// behavior (siteId filter, ordering) is unchanged for all roles.
+type Mjg087WorkerStockLevelDTO = Omit<StockLevelDTO, 'unitCost'>
+
+function mjg087StripUnitCost(level: StockLevelDTO): Mjg087WorkerStockLevelDTO {
+  const { unitCost: _mjg087UnitCost, ...rest } = level
+  return rest
+}
+
 // GET /api/inventory?siteId=... — stock levels (with material + site), by material name.
 export async function GET(req: Request) {
   return handle(async () => {
@@ -41,6 +53,8 @@ export async function GET(req: Request) {
       orderBy: { material: { name: 'asc' } },
     })
 
-    return ok(levels.map(toStockLevelDTO))
+    const rows = levels.map(toStockLevelDTO)
+    // MJG-087 — ratified read scope: WORKER rows carry no unitCost.
+    return ok(user.role === 'WORKER' ? rows.map(mjg087StripUnitCost) : rows)
   })
 }

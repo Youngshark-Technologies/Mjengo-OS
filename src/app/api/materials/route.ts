@@ -24,6 +24,18 @@ const createSchema = z.object({
   unitCost: z.coerce.number().finite().min(0, 'unitCost must be >= 0').default(0),
 })
 
+// MJG-087 — RATIFIED least-privilege read scope (MJG-077 interim default made
+// permanent): the materials directory stays readable to WORKER (movements and
+// deliveries reference it), but unitCost never leaves the server. OWNER and
+// SUPERVISOR keep the full MaterialDTO; POST is already OWNER/SUPERVISOR-only
+// (MJG-075) so the write path is untouched.
+type Mjg087WorkerMaterialDTO = Omit<MaterialDTO, 'unitCost'>
+
+function mjg087StripUnitCost(material: MaterialDTO): Mjg087WorkerMaterialDTO {
+  const { unitCost: _mjg087UnitCost, ...rest } = material
+  return rest
+}
+
 // GET /api/materials — list materials, alphabetical.
 export async function GET() {
   return handle(async () => {
@@ -34,7 +46,9 @@ export async function GET() {
       orderBy: { name: 'asc' },
     })
 
-    return ok(materials.map(toMaterialDTO))
+    const rows = materials.map(toMaterialDTO)
+    // MJG-087 — ratified read scope: WORKER rows carry no unitCost.
+    return ok(user.role === 'WORKER' ? rows.map(mjg087StripUnitCost) : rows)
   })
 }
 
