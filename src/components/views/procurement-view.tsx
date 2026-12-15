@@ -428,7 +428,9 @@ function PurchaseOrdersTab() {
                     <TableCell className="text-stone-600">{po.siteName}</TableCell>
                     <TableCell className="text-right text-stone-600">{po.items.length}</TableCell>
                     <TableCell className="text-right font-medium text-stone-900">
-                      {formatMoney(po.total)}
+                      {/* MJG-087 — ratified read scope: WORKER rows carry no
+                          total; render an em-dash instead of a crash. */}
+                      {po.total != null ? formatMoney(po.total) : '—'}
                     </TableCell>
                     <TableCell>
                       <PoStatusBadge status={po.status} />
@@ -463,7 +465,11 @@ function PurchaseOrdersTab() {
                   <PoStatusBadge status={po.status} />
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-stone-600">
-                  <span className="font-semibold text-stone-900">{formatMoney(po.total)}</span>
+                  {/* MJG-087 — ratified read scope: WORKER rows carry no
+                      total; render an em-dash instead of a crash. */}
+                  <span className="font-semibold text-stone-900">
+                    {po.total != null ? formatMoney(po.total) : '—'}
+                  </span>
                   <span className="inline-flex items-center gap-1.5 text-xs">
                     <CalendarDays className="size-3.5 text-stone-400" />
                     Ordered {format(new Date(po.orderDate), 'd MMM yyyy')}

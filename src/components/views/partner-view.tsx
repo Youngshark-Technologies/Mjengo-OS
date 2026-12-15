@@ -14,6 +14,8 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  ArrowDownRight,
+  ArrowUpRight,
   Building2,
   CalendarDays,
   CheckCircle2,
@@ -161,8 +163,40 @@ function SentPoActions({ po }: { po: PartnerPurchaseOrderDTO }) {
   const [formOpen, setFormOpen] = useState(false)
   const [carrierName, setCarrierName] = useState('')
   const [trackingNo, setTrackingNo] = useState('')
+  const [shippedAt, setShippedAt] = useState('')
   const [estimatedArrival, setEstimatedArrival] = useState('')
   const [notes, setNotes] = useState('')
+  // MJG-084 — per-line delivered quantities, prefilled with the ordered
+  // quantities so the common full-delivery case is zero typing; the partner
+  // edits lines down (short) or up (over, bounded server-side at 10×).
+  const [lineQty, setLineQty] = useState<Record<string, string>>({})
+
+  // MJG-084 — the persisted shipment log (MJG-080 contract), rendered under
+  // the actions so the partner sees what it already logged for this order.
+  const shipments = useQuery({
+    queryKey: ['partner-shipments', po.id],
+    queryFn: () => api.get<ShipmentDTO[]>(`/api/partner/purchase-orders/${po.id}/shipments`),
+  })
+
+  const openForm = () => {
+    if (!formOpen) {
+      // Prefill every ordered line (ordered quantity); cleared lines are
+      // simply omitted from items[] on submit (partial shipment).
+      setLineQty(Object.fromEntries(po.items.map((item) => [item.materialId, String(item.quantity)])))
+    }
+    setFormOpen((open) => !open)
+  }
+
+  const parsedLines = po.items.map((item) => {
+    const raw = (lineQty[item.materialId] ?? '').trim()
+    const value = raw === '' ? null : Number(raw)
+    const valid = value !== null && Number.isFinite(value) && value > 0
+    return { item, raw, value, valid }
+  })
+  const itemsPayload = parsedLines
+    .filter((line) => line.valid)
+    .map((line) => ({ materialId: line.item.materialId, quantityDelivered: line.value! }))
+  const hasInvalidLine = parsedLines.some((line) => line.raw !== '' && !line.valid)
 
   const acknowledge = useMutation({
     mutationFn: () =>
@@ -179,27 +213,37 @@ function SentPoActions({ po }: { po: PartnerPurchaseOrderDTO }) {
     mutationFn: (body: {
       carrierName: string
       trackingNo: string | null
+      shippedAt: string | null
       estimatedArrival: string | null
       notes: string | null
+      items?: { materialId: string; quantityDelivered: number }[]
     }) => api.post<ShipmentDTO>(`/api/partner/purchase-orders/${po.id}/shipments`, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['partner-purchase-orders'] })
+      // MJG-084 — refresh the persisted shipment log rendered under the card.
+      qc.invalidateQueries({ queryKey: ['partner-shipments', po.id] })
       setFormOpen(false)
       setCarrierName('')
       setTrackingNo('')
+      setShippedAt('')
       setEstimatedArrival('')
       setNotes('')
+      setLineQty({})
     },
   })
 
   const submitShipment = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (carrierName.trim() === '') return
+    if (carrierName.trim() === '' || hasInvalidLine) return
+    // MJG-084 — items[] rides along whenever at least one line carries a
+    // quantity; an empty form logs a legacy carrier-only entry.
     logShipment.mutate({
       carrierName: carrierName.trim(),
       trackingNo: trackingNo.trim() === '' ? null : trackingNo.trim(),
+      shippedAt: shippedAt === '' ? null : shippedAt,
       estimatedArrival: estimatedArrival === '' ? null : estimatedArrival,
       notes: notes.trim() === '' ? null : notes.trim(),
+      ...(itemsPayload.length > 0 ? { items: itemsPayload } : {}),
     })
   }
 
@@ -230,7 +274,7 @@ function SentPoActions({ po }: { po: PartnerPurchaseOrderDTO }) {
           variant="outline"
           size="sm"
           className="h-9 border-stone-300 text-stone-700"
-          onClick={() => setFormOpen((open) => !open)}
+          onClick={openForm}
           aria-expanded={formOpen}
         >
           <Truck className="size-4" aria-hidden /> {formOpen ? 'Hide shipment form' : 'Log shipment'}
@@ -260,6 +304,18 @@ function SentPoActions({ po }: { po: PartnerPurchaseOrderDTO }) {
                 className="h-11"
               />
             </div>
+            {/* MJG-084 — when the truck actually left (defaults to logged-at on
+                the server when omitted; the partner records the real date). */}
+            <div className="space-y-1.5">
+              <Label htmlFor={`shipment-shipped-${po.id}`}>Shipped on</Label>
+              <Input
+                id={`shipment-shipped-${po.id}`}
+                type="date"
+                value={shippedAt}
+                onChange={(e) => setShippedAt(e.target.value)}
+                className="h-11"
+              />
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor={`shipment-eta-${po.id}`}>Estimated arrival</Label>
               <Input
@@ -281,6 +337,52 @@ function SentPoActions({ po }: { po: PartnerPurchaseOrderDTO }) {
               />
             </div>
           </div>
+
+          {/* MJG-084 — per-line delivered quantities (MJG-080 contract):
+              prefilled with ordered quantities; edit down for short, up for
+              over (the server bounds any line at 10× the ordered quantity).
+              Clear a line to omit it from this log entry (partial shipment). */}
+          {po.items.length > 0 ? (
+            <div className="rounded-lg border border-stone-200 bg-white">
+              <p className="border-b border-stone-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                Delivered quantities
+              </p>
+              <ul className="divide-y divide-stone-100">
+                {parsedLines.map(({ item, raw, valid }) => (
+                  <li key={item.materialId} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm text-stone-700">{item.materialName}</span>
+                      <span className="text-xs text-stone-500">Ordered {item.quantity} {item.unit}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <Input
+                        id={`shipment-qty-${po.id}-${item.materialId}`}
+                        type="number"
+                        min="0"
+                        step="any"
+                        inputMode="decimal"
+                        aria-label={`Delivered ${item.materialName}`}
+                        value={raw}
+                        onChange={(e) =>
+                          setLineQty((prev) => ({ ...prev, [item.materialId]: e.target.value }))
+                        }
+                        className={cn(
+                          'h-9 w-24 text-right tabular-nums',
+                          raw !== '' && !valid ? 'border-red-400 focus-visible:ring-red-400' : '',
+                        )}
+                      />
+                      <span className="w-10 text-xs text-stone-500">{item.unit}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {hasInvalidLine ? (
+                <p className="border-t border-stone-100 px-3 py-2 text-xs text-red-600" role="alert">
+                  Every filled line needs a quantity above zero (clear a line to skip it).
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {logShipment.isError ? (
             <p className="text-xs text-red-600" role="alert">
               {logShipment.error.message}
@@ -291,13 +393,103 @@ function SentPoActions({ po }: { po: PartnerPurchaseOrderDTO }) {
               type="submit"
               size="sm"
               className="h-9 bg-stone-900 text-white hover:bg-stone-800"
-              disabled={logShipment.isPending || carrierName.trim() === ''}
+              disabled={logShipment.isPending || carrierName.trim() === '' || hasInvalidLine}
             >
               {logShipment.isPending ? 'Logging…' : 'Log shipment'}
             </Button>
           </div>
         </form>
       ) : null}
+
+      <ShipmentLog shipments={shipments} />
+    </div>
+  )
+}
+
+// MJG-084 — the persisted shipment log for one PO (MJG-080 enriched lines),
+// rendered under the shipment actions so the partner sees exactly what it
+// logged — including per-line over/short against the ordered quantities.
+function ShipmentLog({
+  shipments,
+}: {
+  shipments: ReturnType<typeof useQuery<ShipmentDTO[]>>
+}) {
+  const rows = shipments.data ?? []
+  if (shipments.isLoading) {
+    return (
+      <div className="mt-3 space-y-2" aria-busy="true" aria-label="Loading shipment log">
+        <Skeleton className="h-10 w-full rounded-lg" />
+        <Skeleton className="h-10 w-full rounded-lg" />
+      </div>
+    )
+  }
+  if (shipments.isError) {
+    return (
+      <p className="mt-3 text-xs text-stone-500">
+        Could not load the shipment log ({shipments.error.message}).
+      </p>
+    )
+  }
+  if (rows.length === 0) {
+    return (
+      <p className="mt-3 text-xs text-stone-500">No shipments logged for this order yet.</p>
+    )
+  }
+  return (
+    <div className="mt-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">
+        Shipment log ({rows.length})
+      </p>
+      <ul className="mt-2 space-y-2">
+        {rows.map((shipment) => (
+          <li key={shipment.id} className="rounded-lg border border-stone-200 bg-white px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+              <span className="flex items-center gap-1.5 font-medium text-stone-700">
+                <Truck className="size-3.5" aria-hidden /> {shipment.carrierName}
+                {shipment.trackingNo ? ` · ${shipment.trackingNo}` : ''}
+              </span>
+              <span>
+                {shipment.shippedAt
+                  ? `Shipped ${formatDate(shipment.shippedAt)}`
+                  : `Logged ${formatDate(shipment.createdAt)}`}
+              </span>
+            </div>
+            {shipment.items && shipment.items.length > 0 ? (
+              <ul className="mt-1.5 space-y-1">
+                {shipment.items.map((line) => {
+                  const delta = line.quantityDelivered - line.quantityOrdered
+                  return (
+                    <li
+                      key={line.materialId}
+                      className="flex items-center justify-between gap-3 text-sm"
+                    >
+                      <span className="min-w-0 truncate text-stone-700">{line.materialName}</span>
+                      <span className="flex shrink-0 items-center gap-2 text-xs">
+                        <span className="tabular-nums text-stone-600">
+                          {line.quantityDelivered} / {line.quantityOrdered}
+                        </span>
+                        {delta === 0 ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-700">
+                            <CheckCircle2 className="size-3" aria-hidden /> full
+                          </span>
+                        ) : delta > 0 ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 font-medium text-amber-800">
+                            <ArrowUpRight className="size-3" aria-hidden /> over {delta}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-stone-100 px-1.5 py-0.5 font-medium text-stone-600">
+                            <ArrowDownRight className="size-3" aria-hidden /> short {-delta}
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : null}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

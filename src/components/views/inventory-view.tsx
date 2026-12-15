@@ -128,8 +128,19 @@ function ListPager({
   )
 }
 
-function quantityText(level: StockLevelDTO): string {
+// MJG-087 — ratified read scope: WORKER rows carry no unitCost (the stock
+// value ingredient never leaves the server); OWNER/SUPERVISOR rows do.
+type WorkerStockRow = Omit<StockLevelDTO, 'unitCost'>
+type StockRow = StockLevelDTO | WorkerStockRow
+
+function quantityText(level: StockRow): string {
   return `${level.quantity} ${level.unit}`
+}
+
+// MJG-087 — value cell renders only when the scope actually carries unitCost;
+// WORKER sees an em-dash instead of a broken NaN/undefined computation.
+function stockValueText(level: StockRow): string {
+  return 'unitCost' in level ? formatMoney(level.quantity * level.unitCost) : '—'
 }
 
 export function InventoryView() {
@@ -161,7 +172,7 @@ export function InventoryView() {
 
   const inventoryQ = useQuery({
     queryKey: ['inventory', siteId],
-    queryFn: () => api.get<StockLevelDTO[]>(`/api/inventory?siteId=${siteId}`),
+    queryFn: () => api.get<StockRow[]>(`/api/inventory?siteId=${siteId}`),
     enabled: siteId !== '',
   })
 
@@ -389,7 +400,7 @@ export function InventoryView() {
                               {quantityText(level)}
                             </TableCell>
                             <TableCell className="tabular-nums">
-                              {formatMoney(level.quantity * level.unitCost)}
+                              {stockValueText(level)}
                             </TableCell>
                             <TableCell className="text-right text-stone-500">
                               {timeAgo(level.updatedAt)}
@@ -416,7 +427,7 @@ export function InventoryView() {
                             {quantityText(level)}
                           </p>
                           <p className="text-xs tabular-nums text-stone-500">
-                            {formatMoney(level.quantity * level.unitCost)}
+                            {stockValueText(level)}
                           </p>
                         </div>
                       </div>

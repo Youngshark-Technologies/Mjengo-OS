@@ -23,6 +23,19 @@ const patchSchema = z.object({
   status: z.enum(MILESTONE_STATUS_VALUES),
 })
 
+// MJG-086 — guarded status machine (MJG-032 assignment precedent): milestones
+// move strictly forward PENDING → IN_PROGRESS → COMPLETED. Forward jumps
+// (PENDING→COMPLETED) and downgrades (IN_PROGRESS→PENDING) are authored 422s;
+// COMPLETED stays terminal (MJG-051, reopen-block kept); idempotent
+// same-status PATCHes stay 200 (MJG-083 terminal-idempotency precedent).
+// The MJG-076 milestone→site coupling below is unaffected: it only ever
+// advances the site (never downgrades) and site PATCH remains writable.
+const ALLOWED_TRANSITIONS: Record<MilestoneStatus, MilestoneStatus[]> = {
+  PENDING: ['PENDING', 'IN_PROGRESS'],
+  IN_PROGRESS: ['IN_PROGRESS', 'COMPLETED'],
+  COMPLETED: ['COMPLETED'],
+}
+
 // PATCH /api/milestones/[id] — update milestone status.
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   return handle(async () => {
@@ -36,6 +49,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     // MJG-051 — COMPLETED is terminal: a completed milestone cannot be reopened.
     if (milestone.status === 'COMPLETED' && body.status !== 'COMPLETED') {
       throw new ApiError(422, 'Completed milestones are terminal and cannot be reopened')
+    }
+
+    // MJG-086 — forward-only machine: jumps and downgrades are authored 422s
+    // (the COMPLETED→X case above keeps the MJG-051 message).
+    if (!ALLOWED_TRANSITIONS[milestone.status as MilestoneStatus].includes(body.status)) {
+      throw new ApiError(
+        422,
+        `Invalid status transition from ${milestone.status} to ${body.status} — milestones move PENDING → IN_PROGRESS → COMPLETED`,
+      )
     }
 
     const updated = await db.$transaction(async tx => {
