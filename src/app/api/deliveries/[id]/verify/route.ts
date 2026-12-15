@@ -20,7 +20,11 @@ const deliveryInclude = {
 
 type DeliveryWithRelations = Prisma.DeliveryGetPayload<{ include: typeof deliveryInclude }>
 
-function toDeliveryDTO(delivery: DeliveryWithRelations, verifiedByName: string | null): DeliveryDTO {
+function toDeliveryDTO(
+  delivery: DeliveryWithRelations,
+  verifiedByName: string | null,
+  acknowledgedByName: string | null,
+): DeliveryDTO {
   return {
     id: delivery.id,
     siteId: delivery.siteId,
@@ -31,6 +35,10 @@ function toDeliveryDTO(delivery: DeliveryWithRelations, verifiedByName: string |
     deliveredAt: delivery.deliveredAt.toISOString(),
     verifiedByName,
     verifiedAt: delivery.verifiedAt ? delivery.verifiedAt.toISOString() : null,
+    // MJG-085 — carrier ack stamp rides on the verify response too (the
+    // haulier may acknowledge before the constructor processes the delivery).
+    acknowledgedAt: delivery.acknowledgedAt ? delivery.acknowledgedAt.toISOString() : null,
+    acknowledgedByName,
     notes: delivery.notes,
     items: delivery.items.map(item => ({
       materialId: item.materialId,
@@ -160,6 +168,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       })
       verifiedByName = verifier?.name ?? null
     }
-    return ok(toDeliveryDTO(updated, verifiedByName))
+    // MJG-085 — the acknowledger sits in the carrier org: resolve by id
+    // cross-org (ids originate from this org's own delivery row).
+    let acknowledgedByName: string | null = null
+    if (updated.acknowledgedById) {
+      const acknowledger = await db.user.findFirst({
+        where: { id: updated.acknowledgedById },
+        select: { name: true },
+      })
+      acknowledgedByName = acknowledger?.name ?? null
+    }
+    return ok(toDeliveryDTO(updated, verifiedByName, acknowledgedByName))
   })
 }
