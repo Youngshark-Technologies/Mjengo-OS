@@ -94,6 +94,10 @@ Single source of truth for task status, ownership, and evidence. Workflow per is
 | MJG-085 | Delivery acknowledge invisible to constructor: logistics ack sets acknowledgedAt but GET /api/deliveries exposes no acknowledged* fields — dispatch loop dead-ends | Backend/Product | fix/mjg-085-delivery-ack-visibility | DONE |
 | MJG-086 | Milestone FSM allows forward jumps (PENDING→COMPLETED skips IN_PROGRESS; only COMPLETED-terminal enforced) — inconsistent with guarded assignment FSM (MJG-032) | Backend/Product | fix/mjg-086-milestone-fsm-guard | DONE |
 | MJG-087 | WORKER read-scope residuals: unitCost still exposed on /api/inventory + /api/materials; formal product sign-off of MJG-077 interim defaults (payments 403, directory projection, dashboard stripping) | Product/Backend | fix/mjg-087-readscope-ratification | DONE |
+| MJG-088 | Hosted-split deployment rehearsal: prove the Vercel→Render /api proxy contract end-to-end on a local dual-standalone rig with build-time BACKEND_URL baking (MJG-040) before real deploy | Deploy/QA | feat/mjg-088-split-rehearsal | OPEN |
+| MJG-089 | One-command launch verification kit extending smoke.sh: health JSON shape, landing + CTA anchors, JSON 404/401 envelopes, opt-in staging register probe | Deploy/QA | feat/mjg-089-launch-checklist | OPEN |
+| MJG-090 | §11 monitoring probe kit: health latency + public p95 with threshold flags, exit-coded for uptime wiring; authed checks as env-gated stubs | Ops | feat/mjg-090-monitor-probe | OPEN |
+| MJG-091 | CI workflow drift check: ci.yml parses, every referenced gate script exists with compatible invocation — billing-unlock day stays one click | Platform | feat/mjg-091-ci-drift-check | OPEN |
 
 ---
 
@@ -558,3 +562,23 @@ Ten parallel read-only audits (2026-11-12): CTA wiring, FE/BE integration, secur
 **Implementation:** role-conditional projections in inventory + materials routes (MJG-077 pattern); UI money-safety — inventory Stock-value cells and procurement Total cells render an em-dash when the scope omits the field, which also repairs the latent MJG-077 WORKER crash (formatMoney(undefined) TypeError on the procurement table/mobile cards).
 **Evidence:** api-mjg077 suite extended to 14 tests / 149 asserts — inventory strip (WORKER absent, OWNER 700 intact, SUPERVISOR intact), materials strip, and a recursive money-field key walk (unitCost/total/stockValue/monthlySpend/amount) across deliveries, purchase-orders, inventory, materials, dashboard, users, sites, milestones with zero violations; tsc 0 + eslint 0.
 **Owner:** Product + Backend PE. **Accept:** documented ruling implemented + tested; WORKER payload audited against a money-field key walk. **Verify:** suite tests 12–14 green.
+
+## MJG-088 — hosted-split deployment rehearsal rig (OPEN — feat/mjg-088-split-rehearsal)
+**Basis (launch-prep wave, 2026-12-16):** the pending production path is a Vercel/Render split (MJG-027) whose `/api` proxy depends on a BUILD-time `BACKEND_URL` (MJG-040 trap: runtime-only setting silently serves /api in-process and the split deploy is broken). No gate currently exercises that contract end-to-end; the first proof would otherwise happen on the real deploy.
+**Scope:** `scripts/rehearse-hosted-split.sh` — local dual-standalone rig: build A (unified, no BACKEND_URL) boots as the "Render API" on a scratch SQLite DB; build B (BACKEND_URL baked at build time pointing at A) boots as the "Vercel frontend". All assertions go through B only: /api health via proxy (db connectivity shape), landing 200 with hero marker, unknown /api path → JSON 404 envelope (MJG-081), business API unauthenticated → JSON 401, CTA anchors present, and a register→login→me journey crossing the proxy boundary (org lands in A's DB — the proxy proof).
+**Owner:** Deploy/QA. **Accept:** exit-coded rig, all checks PASS with per-check PASS lines, MJG-040 trap demonstrated (in-process vs forwarded), run evidence recorded.
+
+## MJG-089 — one-command launch verification kit (OPEN — feat/mjg-089-launch-checklist)
+**Basis:** post-deploy verification (FEATURE_INVENTORY §9 step 3) is documented as smoke.sh + a manual CTA check; it should be one exit-coded command an operator can run against a fresh deployment.
+**Scope:** `scripts/launch-checklist.sh <base-url> [--probe-register]` extending smoke.sh: /api health 200 + JSON shape, landing 200 with hero marker, unknown /api path → JSON 404, business API unauthenticated → JSON 401 (never HTML), landing contains #get-started/#signin CTA anchors, summary line `PASS n/n` and exit code = failed-check count. `--probe-register` (loud staging-only warning) exercises registration for all three org types; default mode never writes data.
+**Owner:** Deploy/QA. **Accept:** bash -n clean; green run evidenced against a local production/dev server; default mode is read-only.
+
+## MJG-090 — §11 monitoring probe kit (OPEN — feat/mjg-090-monitor-probe)
+**Basis:** §11 monitoring directives (health, latency budgets) name metrics but ship no runnable probe; wiring uptime checks on launch day should not be authored live.
+**Scope:** `scripts/monitor-probe.sh <base-url> [--samples N --max-health-ms X --max-p95-ms Y]`: /api health latency + freshness, public-landing p95 over N samples, threshold violations → non-zero exit, per-sample table + summary. Authed probes (dashboard latency, 429 budgets, session-table growth) are env-gated stubs — documented honestly as requiring post-deploy credentials, never fabricated.
+**Owner:** Ops. **Accept:** exit-coded; green run evidenced; a deliberately low threshold demonstrates the non-zero exit path.
+
+## MJG-091 — CI workflow drift check (OPEN — feat/mjg-091-ci-drift-check)
+**Basis:** CI is dormant on the GitHub Actions billing lock (external); `.github/workflows/ci.yml` ships ready but nothing validates it stays in sync with the gate scripts it invokes — drift would surface as a red CI on unlock day.
+**Scope:** `scripts/ci-drift-check.sh`: parse `.github/workflows/ci.yml` (PyYAML, regex fallback), verify every referenced repo script exists, check the workflow's toolchain vs `package.json` engines, and prove detection via a scratch-copy mutation (bogus script name → non-zero).
+**Owner:** Platform. **Accept:** exit 0 on the current tree; mutated scratch copy → non-zero; evidence recorded.
