@@ -836,6 +836,24 @@ describe('MJG-020 — API golden journey (isolated server)', () => {
     S.milestoneId = data(milestone)?.id
     expect(data(milestone)?.status).toBe('PENDING')
 
+    // MJG-086 — forward-only machine: completion goes through IN_PROGRESS
+    // (a direct PENDING → COMPLETED jump is now an authored 422).
+    const jump = await call(`/api/milestones/${S.milestoneId}`, {
+      method: 'PATCH',
+      session: 'owner',
+      body: { status: 'COMPLETED' },
+    })
+    expect(jump.status).toBe(422)
+    expect(errMsg(jump)).toContain('Invalid status transition from PENDING to COMPLETED')
+
+    const start = await call(`/api/milestones/${S.milestoneId}`, {
+      method: 'PATCH',
+      session: 'owner',
+      body: { status: 'IN_PROGRESS' },
+    })
+    expect(start.status).toBe(200)
+    expect(data(start)?.status).toBe('IN_PROGRESS')
+
     const complete = await call(`/api/milestones/${S.milestoneId}`, {
       method: 'PATCH',
       session: 'owner',

@@ -276,6 +276,23 @@ describe('MJG-076 — crew-write rule + milestone gate + site-status coupling', 
     expect(mine?.status).toBe('ACTIVE')
 
     // Completing the LAST milestone flips the whole site to COMPLETED.
+    // MJG-086 — forward-only machine: milestone 2 is still PENDING, so it
+    // must pass IN_PROGRESS before COMPLETED (a direct jump is a 422).
+    const jump = await call(`/api/milestones/${S.milestone2Id}`, {
+      method: 'PATCH',
+      session: 'supervisor',
+      body: { status: 'COMPLETED' },
+    })
+    expect(jump.status).toBe(422)
+    expect(errMsg(jump)).toContain('Invalid status transition from PENDING to COMPLETED')
+
+    const m2Start = await call(`/api/milestones/${S.milestone2Id}`, {
+      method: 'PATCH',
+      session: 'supervisor',
+      body: { status: 'IN_PROGRESS' },
+    })
+    expect(m2Start.status).toBe(200)
+
     const second = await call(`/api/milestones/${S.milestone2Id}`, {
       method: 'PATCH',
       session: 'supervisor',
